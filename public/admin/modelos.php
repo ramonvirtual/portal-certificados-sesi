@@ -151,6 +151,12 @@ if (metodo_post()) {
             flash('sucesso', 'Imagem da página ' . ($pagina + 1) . ' atualizada.');
             redirecionar(url('admin/modelos.php') . '?id=' . $id . '&pagina=' . $pagina);
         }
+        if ($visual && $acao === 'responsavel') {
+            modelo_responsavel_padrao($modelo);
+            auditar('modelo_editado', "Modelo #{$id}: assinatura padrão do responsável técnico");
+            flash('sucesso', 'Assinatura de Paulo Cézar Santos Silva Júnior incluída na página 1. Você pode mover, trocar ou remover no editor.');
+            redirecionar(url('admin/modelos.php') . '?id=' . $id);
+        }
         if ($visual && $acao === 'pagina2') {
             modelo_pagina2_editavel($modelo);
             auditar('modelo_editado', "Modelo #{$id}: página 2 editável (conteúdo do curso)");
@@ -379,6 +385,19 @@ $tabelaMapa = static function (array $campos, array $mapa, array $exemplos, bool
         <div class="alerta alerta-aviso" role="status"><span class="alerta-icone" aria-hidden="true">!</span><p>Este servidor não consegue converter modelos do Word (LibreOffice indisponível). Para gerar aqui, crie um <a href="<?= e(url('admin/modelos.php')) ?>">modelo visual</a>.</p></div>
     <?php endif; ?>
 
+    <?php if ($visual && modelo_sem_assinatura_responsavel($modelo)): ?>
+        <section class="card destaque-sesi">
+            <div class="destaque-sesi-texto">
+                <span class="selo selo-info"><i class="fa-solid fa-signature" aria-hidden="true"></i> Assinatura padrão</span>
+                <h2>Responsável técnico: Paulo Cézar Santos Silva Júnior</h2>
+                <p>A página 1 ainda não tem assinatura. Inclua a assinatura padrão do responsável técnico, com nome, titulação (Técnico de Segurança do Trabalho) e registro (MTE 19901/BA). Tudo continua editável depois.</p>
+            </div>
+            <form method="post">
+                <?= csrf_campo() ?><input type="hidden" name="acao" value="responsavel">
+                <button type="submit" class="btn btn-destaque"><i class="fa-solid fa-signature" aria-hidden="true"></i><span>Incluir assinatura padrão</span></button>
+            </form>
+        </section>
+    <?php endif; ?>
     <?php if ($visual && isset(modelo_layout($modelo)['paginas'][1]) && !modelo_layout($modelo)['paginas'][1]['elementos']): ?>
         <section class="card destaque-sesi">
             <div class="destaque-sesi-texto">

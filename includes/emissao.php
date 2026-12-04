@@ -569,6 +569,11 @@ function modelo_incluir_imagem(array $modelo, int $pagina, array $img, bool $rem
         if (($e['tipo'] ?? 'texto') === 'texto' && preg_match('/respons|assinatura|instrutor|diretor|coordena/iu', texto_normalizar($e['texto']))) {
             $x = $e['x'] + ($e['l'] - $larg) / 2;
             $y = $e['y'] - $alt - 1.5;
+            // Nova assinatura do responsável substitui a assinatura padrão (não fica uma sobre a outra)
+            if (preg_match('/respons/iu', texto_normalizar($e['texto']))) {
+                $layout['paginas'][$pagina]['elementos'] = array_values(array_filter($layout['paginas'][$pagina]['elementos'],
+                    static fn ($o) => !(($o['tipo'] ?? '') === 'imagem' && ($o['rotulo'] ?? '') === 'Assinatura do responsável técnico')));
+            }
             break;
         }
     }
@@ -938,6 +943,87 @@ function modelo_criar_visual(array $imagens, string $nome, string $cursos, bool 
 }
 
 /** Instala o modelo SESI SST 2026 pronto (arte + campos já posicionados), da pasta modelos_exemplo/. */
+/** Responsável técnico que já vem preenchido no modelo SESI (editável em Modelos › De onde vem cada campo). */
+const SESI_RESPONSAVEL_PADRAO = [
+    'RESPONSÁVEL_TÉCNICO' => 'Paulo Cézar Santos Silva Júnior',
+    'TITULAÇÃO' => 'Técnico de Segurança do Trabalho',
+    'CREA' => 'MTE 19901/BA',
+];
+const SESI_ASSINATURA_RESPONSAVEL = 'assinatura-responsavel.png';
+
+/** Copia uma imagem do modelo de exemplo SESI para a pasta de modelos, com o nome próprio do modelo. */
+function modelo_copiar_imagem_sesi(string $prefixo, string $arquivo): string
+{
+    $novo = $prefixo . '-' . bin2hex(random_bytes(4)) . '.png';
+    if (!@copy(BASE_PATH . '/modelos_exemplo/sesi-sst-2026/' . basename($arquivo), modelos_pasta() . DIRECTORY_SEPARATOR . $novo)) {
+        throw new EmissaoException('Não foi possível copiar a assinatura do modelo SESI para a pasta de modelos.');
+    }
+    return $novo;
+}
+
+/** Preenche como texto fixo os dados do responsável técnico, sem apagar o que a equipe já tiver preenchido. */
+function modelo_mapa_responsavel_padrao(int $id): void
+{
+    $m = modelo_buscar($id);
+    if (!$m) {
+        return;
+    }
+    $mapa = json_decode((string) $m['mapeamento'], true) ?: [];
+    foreach (SESI_RESPONSAVEL_PADRAO as $campo => $valor) {
+        $k = chave_campo($campo);
+        if (!array_key_exists($k, $mapa)) {
+            continue;
+        }
+        $atual = $mapa[$k];
+        if (($atual['tipo'] ?? '') === 'fixo' && trim((string) ($atual['valor'] ?? '')) !== '') {
+            continue;
+        }
+        $mapa[$k] = ['tipo' => 'fixo', 'valor' => $valor];
+    }
+    db()->prepare('UPDATE modelos_certificado SET mapeamento = ? WHERE id = ?')->execute([json_encode($mapa, JSON_UNESCAPED_UNICODE), $id]);
+}
+
+/**
+ * Coloca no modelo a assinatura padrão do responsável técnico (Paulo Cézar Santos Silva Júnior) sobre a linha da página 1
+ * e preenche nome, titulação e registro. Tudo continua editável: a imagem pode ser movida, trocada ou removida.
+ */
+function modelo_responsavel_padrao(array $modelo): void
+{
+    $ref = json_decode((string) @file_get_contents(BASE_PATH . '/modelos_exemplo/sesi-sst-2026/layout.json'), true);
+    $img = null;
+    foreach ($ref['paginas'][0]['elementos'] ?? [] as $e) {
+        if (($e['tipo'] ?? '') === 'imagem' && $e['arquivo'] === SESI_ASSINATURA_RESPONSAVEL) {
+            $img = $e;
+        }
+    }
+    if (!$img) {
+        throw new EmissaoException('Assinatura padrão não encontrada em modelos_exemplo/sesi-sst-2026.');
+    }
+    $layout = modelo_layout($modelo);
+    // Já existe uma assinatura do responsável na página 1? Substitui pela padrão, no mesmo lugar.
+    foreach ($layout['paginas'][0]['elementos'] as $i => $e) {
+        if (($e['tipo'] ?? '') === 'imagem' && $e['arquivo'] !== IMAGEM_ASSINATURA_INSTRUTOR && preg_match('/respons/iu', texto_normalizar((string) ($e['rotulo'] ?? '')))) {
+            unset($layout['paginas'][0]['elementos'][$i]);
+        }
+    }
+    $img['arquivo'] = modelo_copiar_imagem_sesi(substr((string) $modelo['arquivo'], 0, 32), SESI_ASSINATURA_RESPONSAVEL);
+    array_unshift($layout['paginas'][0]['elementos'], $img);
+    $layout['paginas'][0]['elementos'] = array_values($layout['paginas'][0]['elementos']);
+    modelo_salvar_layout($modelo, $layout, []);
+    modelo_mapa_responsavel_padrao((int) $modelo['id']);
+}
+
+/** O modelo ainda não tem nenhuma assinatura/imagem na página 1? */
+function modelo_sem_assinatura_responsavel(array $modelo): bool
+{
+    foreach (modelo_layout($modelo)['paginas'][0]['elementos'] ?? [] as $e) {
+        if (($e['tipo'] ?? '') === 'imagem' && $e['arquivo'] !== IMAGEM_ASSINATURA_INSTRUTOR) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function modelo_instalar_sesi(): int
 {
     $dir = BASE_PATH . '/modelos_exemplo/sesi-sst-2026';
@@ -954,9 +1040,16 @@ function modelo_instalar_sesi(): int
             }
             $layout['paginas'][$i]['fundo'] = $novo;
         }
+        foreach ($p['elementos'] as $j => $e) {
+            if (($e['tipo'] ?? '') === 'imagem' && $e['arquivo'] !== IMAGEM_ASSINATURA_INSTRUTOR) {
+                $layout['paginas'][$i]['elementos'][$j]['arquivo'] = modelo_copiar_imagem_sesi($prefixo, (string) $e['arquivo']);
+            }
+        }
     }
     $semPadrao = !(int) db()->query('SELECT COUNT(*) FROM modelos_certificado WHERE padrao = 1')->fetchColumn();
-    return modelo_inserir_visual('Certificado SESI SST 2026', $prefixo, $layout, '', $semPadrao, 'Modelo_Cerficado_-_Mala_Direta_2026');
+    $id = modelo_inserir_visual('Certificado SESI SST 2026', $prefixo, $layout, '', $semPadrao, 'Modelo_Cerficado_-_Mala_Direta_2026');
+    modelo_mapa_responsavel_padrao($id);
+    return $id;
 }
 
 /**
@@ -986,7 +1079,15 @@ function modelo_pagina2_editavel(array $modelo): void
 function modelo_inserir_visual(string $nome, string $prefixo, array $layout, string $cursos, bool $padrao, string $origem): int
 {
     $fundos = array_values(array_filter(array_column($layout['paginas'], 'fundo')));
-    $layout = layout_normalizar($layout, $fundos);
+    $imagens = [];
+    foreach ($layout['paginas'] as $p) {
+        foreach ($p['elementos'] ?? [] as $e) {
+            if (($e['tipo'] ?? '') === 'imagem' && preg_match('/^' . preg_quote($prefixo, '/') . '-[a-f0-9]{8}\.png$/', (string) $e['arquivo'])) {
+                $imagens[] = $e['arquivo'];
+            }
+        }
+    }
+    $layout = layout_normalizar($layout, $fundos, $imagens);
     $campos = layout_campos($layout);
     $pdo = db();
     if ($padrao) {

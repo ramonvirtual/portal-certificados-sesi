@@ -1110,6 +1110,14 @@ $mv = db()->query("SELECT * FROM modelos_certificado WHERE tipo = 'visual' ORDER
 $camposV = json_decode((string) $mv['campos'], true);
 verificar($r['status'] === 303 && $mv && count($camposV) === 18 && count(glob($TMP . '/modelos/' . substr($mv['arquivo'], 0, 32) . '-*.jpg')) === 2,
     'Modelo instalado: 2 páginas de arte e os 18 campos (13 da página 1 + conteúdo e instrutor da página 2)', implode(',', $camposV ?: []));
+$mapaV = json_decode((string) db()->query("SELECT mapeamento FROM modelos_certificado WHERE id = " . (int) $mv['id'])->fetchColumn(), true);
+$lay1 = json_decode((string) db()->query("SELECT layout FROM modelos_certificado WHERE id = " . (int) $mv['id'])->fetchColumn(), true)['paginas'][0]['elementos'];
+$imgResp = array_values(array_filter($lay1, fn ($e) => ($e['tipo'] ?? '') === 'imagem'));
+verificar(($mapaV[chave_campo('RESPONSÁVEL_TÉCNICO')] ?? null) === ['tipo' => 'fixo', 'valor' => 'Paulo Cézar Santos Silva Júnior']
+    && ($mapaV[chave_campo('CREA')]['valor'] ?? '') === 'MTE 19901/BA'
+    && count($imgResp) === 1 && is_file($TMP . '/modelos/' . $imgResp[0]['arquivo']) && str_starts_with($imgResp[0]['arquivo'], substr($mv['arquivo'], 0, 32) . '-'),
+    'Modelo SESI já vem com a assinatura e os dados do responsável técnico (editáveis)', json_encode($mapaV[chave_campo('RESPONSÁVEL_TÉCNICO')] ?? null));
+
 $mapaV = json_decode((string) $mv['mapeamento'], true);
 verificar($mapaV['nome']['valor'] === 'nome' && $mapaV['carga_horaria']['valor'] === 'carga_horaria_texto' && $mapaV['polo']['valor'] === 'polo' && $mapaV['local']['valor'] === 'local', 'Campos ligados automaticamente (POLO e LOCAL vêm do cadastro do aluno)');
 $r = $adm->get('/admin/modelos.php?id=' . $mv['id']);
@@ -1212,6 +1220,21 @@ verificar(str_contains($txtP2, 'CONTEÚDO PROGRAMÁTICO') && str_contains($txtP2
     && str_contains($txtP2, 'LARISSA') === false && str_contains($txtP2, 'Larissa Teixeira Ramos') && str_contains($txtP2, 'Carga horária: 16 horas'),
     'Página 2: conteúdo programático em tópicos, instrutor do curso e nome do participante', $txtP2);
 verificar(preg_match('/\bsmask\b/', (string) shell_exec('pdfimages -f 2 -l 2 -list ' . escapeshellarg($arqLar) . ' 2>/dev/null')) === 1, 'Página 2 leva a assinatura do instrutor do curso');
+$txtP1 = preg_replace('/\s+/', ' ', (string) shell_exec('pdftotext -f 1 -l 1 ' . escapeshellarg($arqLar) . ' - 2>/dev/null'));
+verificar(str_contains($txtP1, 'Responsável Técnico')
+    && preg_match('/\bsmask\b/', (string) shell_exec('pdfimages -f 1 -l 1 -list ' . escapeshellarg($arqLar) . ' 2>/dev/null')) === 1,
+    'Página 1: assinatura do responsável técnico sobre a linha', $txtP1);
+// Modelo antigo, sem assinatura na página 1: botão inclui a assinatura padrão
+$mOld = modelo_buscar((int) $mv['id']);
+$lOld = modelo_layout($mOld);
+$lOld['paginas'][0]['elementos'] = array_values(array_filter($lOld['paginas'][0]['elementos'], fn ($e) => ($e['tipo'] ?? '') !== 'imagem'));
+modelo_salvar_layout($mOld, $lOld, []);
+$r = $adm->get('/admin/modelos.php?id=' . $mv['id']);
+verificar(str_contains($r['body'], 'Incluir assinatura padrão'), 'Modelo sem assinatura oferece a assinatura padrão do responsável');
+$r = $adm->req('POST', '/admin/modelos.php?id=' . $mv['id'], ['_csrf' => $tokAdm, 'acao' => 'responsavel']);
+verificar($r['status'] === 303 && !modelo_sem_assinatura_responsavel(modelo_buscar((int) $mv['id']))
+    && !str_contains($adm->get('/admin/modelos.php?id=' . $mv['id'])['body'], 'Incluir assinatura padrão'), 'Assinatura padrão incluída e o aviso some');
+
 
 $mar = db()->query("SELECT * FROM certificados WHERE email = 'mario.filho@exemplo.com'")->fetch();
 $txtM = preg_replace('/\s+/', ' ', (string) shell_exec('pdftotext ' . escapeshellarg($PASTA . '/' . $mar['arquivo_caminho']) . ' - 2>/dev/null'));

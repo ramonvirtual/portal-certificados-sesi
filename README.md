@@ -391,6 +391,16 @@ Lotes grandes rodam em etapas, com barra de progresso; se a página for fechada,
 ao reabrir (ou `php bin/processar-tarefas.php`, via cron). Gmail envia no máximo ~500 e-mails/dia — na Hostinger,
 use o e-mail do próprio domínio (SMTP `smtp.hostinger.com`, porta 465, SSL).
 
+## 5.4.0 Responsável técnico e assinatura padrão
+
+O modelo SESI já vem com a assinatura de **Paulo Cézar Santos Silva Júnior** (Responsável Técnico · Técnico de Segurança do Trabalho · MTE 19901/BA) sobre a linha da página 1. Tudo continua editável:
+
+- **Nome, titulação e registro**: Modelos › *De onde vem cada campo* (texto fixo).
+- **Assinatura**: no editor, arraste ou redimensione; para trocar, envie outra imagem em *Assinatura, carimbo ou selo* (a nova substitui a padrão); para tirar, selecione a imagem e clique em *Remover*.
+- **Modelo instalado antes desta versão**: abra o modelo e clique em **Incluir assinatura padrão**.
+
+A tela **Gerar e enviar** tem duas abas: **1 · Gerar certificados** e **2 · Enviar por e-mail**, cada uma com os blocos curso/turma, alunos e opções, e o botão de ação na lateral. O endereço `emissao.php?aba=enviar` abre direto a aba de envio.
+
 ## 5.4.1 Página 2: conteúdo programático e instrutor (Cursos e conteúdos)
 
 A página 2 do certificado é montada a partir do cadastro de cada curso, em **Painel → Emissão → Cursos e conteúdos**:

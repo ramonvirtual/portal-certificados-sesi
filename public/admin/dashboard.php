@@ -67,7 +67,7 @@ if ($tot['pendentes']) {
     $pend[] = ['admin/certificados.php?status=ativo&arquivo=sem', 'fa-file-circle-exclamation', 'p-aviso', 'Alunos ativos sem PDF', $tot['pendentes']];
 }
 if ($tot['a_enviar']) {
-    $pend[] = ['admin/emissao.php#enviar', 'fa-envelope', 'p-info', 'Certificados prontos para enviar por e-mail', $tot['a_enviar']];
+    $pend[] = ['admin/emissao.php?aba=enviar', 'fa-envelope', 'p-info', 'Certificados prontos para enviar por e-mail', $tot['a_enviar']];
 }
 if ($tot['sem_email']) {
     $pend[] = ['admin/certificados.php?status=ativo', 'fa-at', 'p-aviso', 'Alunos ativos sem e-mail cadastrado', $tot['sem_email']];
@@ -107,7 +107,7 @@ require BASE_PATH . '/includes/header.php';
             <small><?= number_format($tot['com_arquivo'], 0, ',', '.') ?> de <?= number_format($tot['ativos'], 0, ',', '.') ?> ativos</small>
             <span class="kpi-barra"><progress max="100" value="<?= $pct($tot['com_arquivo'], $tot['ativos']) ?>"></progress></span></span>
     </a>
-    <a class="kpi" href="<?= e(url('admin/emissao.php')) ?>#enviar">
+    <a class="kpi" href="<?= e(url('admin/emissao.php')) ?>?aba=enviar">
         <span class="kpi-icone"><i class="fa-solid fa-envelope-circle-check" aria-hidden="true"></i></span>
         <span class="kpi-texto"><span>Enviados por e-mail</span><strong><?= number_format($tot['enviados'], 0, ',', '.') ?></strong>
             <small><?= number_format($tot['a_enviar'], 0, ',', '.') ?> pronto(s) para enviar</small></span>
@@ -125,8 +125,8 @@ require BASE_PATH . '/includes/header.php';
             <div class="card-cabecalho"><h2><i class="fa-solid fa-bolt" aria-hidden="true"></i>Atalhos</h2></div>
             <div class="atalhos">
                 <a class="atalho" href="<?= e(url('admin/importar.php')) ?>"><i class="fa-solid fa-file-csv" aria-hidden="true"></i><strong>Importar planilha</strong><span>Cadastrar ou atualizar uma turma pelo CSV</span></a>
-                <a class="atalho" href="<?= e(url('admin/emissao.php')) ?>#gerar"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i><strong>Gerar certificados</strong><span>PDFs da turma no modelo SESI</span></a>
-                <a class="atalho" href="<?= e(url('admin/emissao.php')) ?>#enviar"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><strong>Enviar por e-mail</strong><span>Turma inteira ou alunos escolhidos</span></a>
+                <a class="atalho" href="<?= e(url('admin/emissao.php')) ?>"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i><strong>Gerar certificados</strong><span>PDFs da turma no modelo SESI</span></a>
+                <a class="atalho" href="<?= e(url('admin/emissao.php')) ?>?aba=enviar"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><strong>Enviar por e-mail</strong><span>Turma inteira ou alunos escolhidos</span></a>
                 <a class="atalho" href="<?= e(url('admin/editar.php')) ?>"><i class="fa-solid fa-user-plus" aria-hidden="true"></i><strong>Novo participante</strong><span>Cadastro manual, sem planilha</span></a>
                 <a class="atalho" href="<?= e(url('admin/modelos.php')) ?>"><i class="fa-solid fa-palette" aria-hidden="true"></i><strong>Modelos</strong><span>Arte, campos e assinatura</span></a>
                 <a class="atalho" href="<?= e(url('admin/sincronizar.php')) ?>"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><strong>Sincronizar pasta</strong><span>Vincular PDFs feitos fora do sistema</span></a>

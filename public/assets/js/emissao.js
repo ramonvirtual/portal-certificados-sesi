@@ -146,3 +146,45 @@
     }
   });
 })();
+
+/* Emissão: abas Gerar / Enviar (lembra a aba no endereço) e botões que inserem variáveis na mensagem. */
+(function () {
+  'use strict';
+  var abas = document.querySelectorAll('.emissao-abas [role="tab"]');
+  abas.forEach(function (b, i) {
+    b.addEventListener('click', function () {
+      try {
+        var u = new URL(window.location.href);
+        if (b.id === 'aba-enviar') u.searchParams.set('aba', 'enviar'); else u.searchParams.delete('aba');
+        u.hash = '';
+        window.history.replaceState(null, '', u.toString());
+      } catch (e) { /* navegador antigo: segue sem lembrar */ }
+    });
+    b.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
+      var outro = abas[(i + (ev.key === 'ArrowRight' ? 1 : abas.length - 1)) % abas.length];
+      outro.click();
+      outro.focus();
+    });
+  });
+  if (window.location.hash === '#enviar') {
+    var e = document.getElementById('aba-enviar');
+    if (e) e.click();
+  }
+
+  document.querySelectorAll('[data-inserir-em]').forEach(function (box) {
+    var alvo = document.getElementById(box.getAttribute('data-inserir-em'));
+    if (!alvo) return;
+    box.querySelectorAll('[data-var]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var v = b.getAttribute('data-var');
+        var ini = alvo.selectionStart, fim = alvo.selectionEnd;
+        if (typeof ini !== 'number') { alvo.value += v; } else {
+          alvo.value = alvo.value.slice(0, ini) + v + alvo.value.slice(fim);
+          alvo.selectionStart = alvo.selectionEnd = ini + v.length;
+        }
+        alvo.focus();
+      });
+    });
+  });
+})();

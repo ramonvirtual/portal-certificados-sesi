@@ -1,129 +1,138 @@
 {
-  "pagina": {
-    "largura": 297,
-    "altura": 210.02
-  },
-  "paginas": [
+ "pagina": {
+  "largura": 297,
+  "altura": 210.02
+ },
+ "paginas": [
+  {
+   "fundo": "fundo-1.jpg",
+   "elementos": [
     {
-      "fundo": "fundo-1.jpg",
-      "elementos": [
-        {
-          "texto": "Certificamos que **{NOME|maiusculas},** participou do curso de **{TREINAMENTO}**, promovido pela **Escola SESI de Gestão em SST – {POLO},** em parceria com a empresa **{EMPRESA}**, realizado no {DIAPERIODO} **{DATA_TREINAMENTO}**, com carga horária de **{CARGA_HORÁRIA}**, tendo alcançado desempenho satisfatório.",
-          "x": 23.92,
-          "y": 88.84,
-          "l": 249.17,
-          "a": 41,
-          "fonte": "Carlito",
-          "tamanho": 18,
-          "entrelinha": 1.4667,
-          "cor": "#000000",
-          "alinhamento": "justificado"
-        },
-        {
-          "texto": "{LOCAL}, {DATA_EMISSÃO} {EMISSÃO}",
-          "x": 150,
-          "y": 132.33,
-          "l": 119.73,
-          "a": 0,
-          "fonte": "Carlito",
-          "tamanho": 15.48,
-          "entrelinha": 1.2,
-          "cor": "#000000",
-          "alinhamento": "direita"
-        },
-        {
-          "texto": "**{RESPONSÁVEL_TÉCNICO}**\n*Responsável Técnico*\n{TITULAÇÃO}\n{CREA}",
-          "x": 87.35,
-          "y": 155.24,
-          "l": 110,
-          "a": 0,
-          "fonte": "Carlito",
-          "tamanho": 13.56,
-          "entrelinha": 1.2124,
-          "cor": "#000000",
-          "alinhamento": "centro"
-        }
-      ]
+     "tipo": "imagem",
+     "arquivo": "assinatura-responsavel.png",
+     "x": 130.35,
+     "y": 130.4,
+     "l": 24,
+     "a": 25.24,
+     "rotulo": "Assinatura do responsável técnico"
     },
     {
-      "fundo": "fundo-2-editavel.jpg",
-      "exigir": "CONTEUDO_PROGRAMATICO",
-      "elementos": [
-        {
-          "tipo": "texto",
-          "fonte": "Carlito",
-          "entrelinha": 1.25,
-          "cor": "#0f4194",
-          "a": 0,
-          "texto": "**CONTEÚDO PROGRAMÁTICO**",
-          "x": 28,
-          "y": 21,
-          "l": 241,
-          "tamanho": 22,
-          "alinhamento": "centro"
-        },
-        {
-          "tipo": "texto",
-          "fonte": "Carlito",
-          "entrelinha": 1.25,
-          "cor": "#4a5b76",
-          "a": 14,
-          "texto": "{TREINAMENTO}\nCarga horária: **{CARGA_HORÁRIA}**",
-          "x": 40,
-          "y": 32.5,
-          "l": 217,
-          "tamanho": 12,
-          "alinhamento": "centro"
-        },
-        {
-          "tipo": "texto",
-          "fonte": "Carlito",
-          "entrelinha": 1.75,
-          "cor": "#1f2a3d",
-          "a": 80,
-          "texto": "{CONTEUDO_PROGRAMATICO|lista}",
-          "x": 40,
-          "y": 63,
-          "l": 218,
-          "tamanho": 15,
-          "alinhamento": "esquerda"
-        },
-        {
-          "tipo": "imagem",
-          "arquivo": "{ASSINATURA_INSTRUTOR}",
-          "x": 195,
-          "y": 149,
-          "l": 50,
-          "a": 18,
-          "rotulo": "Assinatura do(a) instrutor(a)"
-        },
-        {
-          "tipo": "texto",
-          "fonte": "Carlito",
-          "entrelinha": 1.3,
-          "cor": "#1f2a3d",
-          "a": 0,
-          "texto": "**{NOME}**\n*Participante*",
-          "x": 33,
-          "y": 170,
-          "l": 90,
-          "tamanho": 11,
-          "alinhamento": "centro"
-        },
-        {
-          "tipo": "texto",
-          "fonte": "Carlito",
-          "entrelinha": 1.3,
-          "cor": "#1f2a3d",
-          "a": 0,
-          "texto": "**{INSTRUTOR}**\n*{INSTRUTOR_CARGO}*\n{INSTRUTOR_TITULACAO}\n{INSTRUTOR_REGISTRO}",
-          "x": 175,
-          "y": 170,
-          "l": 90,
-          "tamanho": 11,
-          "alinhamento": "centro"
-        }
-      ]
+     "texto": "Certificamos que **{NOME|maiusculas},** participou do curso de **{TREINAMENTO}**, promovido pela **Escola SESI de Gestão em SST – {POLO},** em parceria com a empresa **{EMPRESA}**, realizado no {DIAPERIODO} **{DATA_TREINAMENTO}**, com carga horária de **{CARGA_HORÁRIA}**, tendo alcançado desempenho satisfatório.",
+     "x": 23.92,
+     "y": 88.84,
+     "l": 249.17,
+     "a": 41,
+     "fonte": "Carlito",
+     "tamanho": 18,
+     "entrelinha": 1.4667,
+     "cor": "#000000",
+     "alinhamento": "justificado"
+    },
+    {
+     "texto": "{LOCAL}, {DATA_EMISSÃO} {EMISSÃO}",
+     "x": 150,
+     "y": 132.33,
+     "l": 119.73,
+     "a": 0,
+     "fonte": "Carlito",
+     "tamanho": 15.48,
+     "entrelinha": 1.2,
+     "cor": "#000000",
+     "alinhamento": "direita"
+    },
+    {
+     "texto": "**{RESPONSÁVEL_TÉCNICO}**\n*Responsável Técnico*\n{TITULAÇÃO}\n{CREA}",
+     "x": 87.35,
+     "y": 155.24,
+     "l": 110,
+     "a": 0,
+     "fonte": "Carlito",
+     "tamanho": 13.56,
+     "entrelinha": 1.2124,
+     "cor": "#000000",
+     "alinhamento": "centro"
     }
-  ]
+   ]
+  },
+  {
+   "fundo": "fundo-2-editavel.jpg",
+   "exigir": "CONTEUDO_PROGRAMATICO",
+   "elementos": [
+    {
+     "tipo": "texto",
+     "fonte": "Carlito",
+     "entrelinha": 1.25,
+     "cor": "#0f4194",
+     "a": 0,
+     "texto": "**CONTEÚDO PROGRAMÁTICO**",
+     "x": 28,
+     "y": 21,
+     "l": 241,
+     "tamanho": 22,
+     "alinhamento": "centro"
+    },
+    {
+     "tipo": "texto",
+     "fonte": "Carlito",
+     "entrelinha": 1.25,
+     "cor": "#4a5b76",
+     "a": 14,
+     "texto": "{TREINAMENTO}\nCarga horária: **{CARGA_HORÁRIA}**",
+     "x": 40,
+     "y": 32.5,
+     "l": 217,
+     "tamanho": 12,
+     "alinhamento": "centro"
+    },
+    {
+     "tipo": "texto",
+     "fonte": "Carlito",
+     "entrelinha": 1.75,
+     "cor": "#1f2a3d",
+     "a": 80,
+     "texto": "{CONTEUDO_PROGRAMATICO|lista}",
+     "x": 40,
+     "y": 63,
+     "l": 218,
+     "tamanho": 15,
+     "alinhamento": "esquerda"
+    },
+    {
+     "tipo": "imagem",
+     "arquivo": "{ASSINATURA_INSTRUTOR}",
+     "x": 195,
+     "y": 149,
+     "l": 50,
+     "a": 18,
+     "rotulo": "Assinatura do(a) instrutor(a)"
+    },
+    {
+     "tipo": "texto",
+     "fonte": "Carlito",
+     "entrelinha": 1.3,
+     "cor": "#1f2a3d",
+     "a": 0,
+     "texto": "**{NOME}**\n*Participante*",
+     "x": 33,
+     "y": 170,
+     "l": 90,
+     "tamanho": 11,
+     "alinhamento": "centro"
+    },
+    {
+     "tipo": "texto",
+     "fonte": "Carlito",
+     "entrelinha": 1.3,
+     "cor": "#1f2a3d",
+     "a": 0,
+     "texto": "**{INSTRUTOR}**\n*{INSTRUTOR_CARGO}*\n{INSTRUTOR_TITULACAO}\n{INSTRUTOR_REGISTRO}",
+     "x": 175,
+     "y": 170,
+     "l": 90,
+     "tamanho": 11,
+     "alinhamento": "centro"
+    }
+   ]
+  }
+ ]
 }

@@ -107,7 +107,7 @@ require BASE_PATH . '/includes/header.php';
     <div class="progresso-fim" id="t-fim" <?= $ativa ? 'hidden' : '' ?>>
         <a class="btn btn-claro" href="<?= e(url('admin/tarefa.php') . '?id=' . (int) $id) ?>">Atualizar lista</a>
         <?php if ($gerar): ?>
-            <a class="btn btn-destaque" href="<?= e(url('admin/emissao.php')) ?>#enviar">Próximo passo: enviar por e-mail</a>
+            <a class="btn btn-destaque" href="<?= e(url('admin/emissao.php')) ?>?aba=enviar">Próximo passo: enviar por e-mail</a>
         <?php else: ?>
             <a class="btn btn-primario" href="<?= e(url('admin/emissao.php')) ?>"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Voltar à emissão</span></a>
         <?php endif; ?>

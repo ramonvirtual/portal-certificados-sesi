@@ -207,18 +207,22 @@ $areaAdmin = true;
 $scripts = ['admin.js', 'emissao.js'];
 require BASE_PATH . '/includes/header.php';
 ?>
+<?php
+$abaEnviar = $preSel !== '' || ($_GET['aba'] ?? '') === 'enviar';
+$temWord = (bool) array_filter($modelos, static fn ($m) => $m['tipo'] === 'docx');
+$podeGerar = $diag['pronto'] && $modelos;
+?>
 <div class="cabecalho-pagina">
     <div>
         <h1>Emissão de certificados</h1>
-        <p>Gere os PDFs a partir do modelo do certificado e envie por e-mail, para um aluno ou para a turma inteira.</p>
+        <p>Dois passos: gere os PDFs da turma e, depois, envie por e-mail. Cada passo fica na sua aba.</p>
     </div>
-    <a class="btn btn-secundario" href="<?= e(url('admin/modelos.php')) ?>">
-        <i class="fa-solid fa-palette" aria-hidden="true"></i>
-        <span>Modelos de certificado (<?= count($modelos) ?>)</span>
-    </a>
+    <div class="cabecalho-acoes">
+        <a class="btn btn-claro" href="<?= e(url('admin/cursos.php')) ?>"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Cursos e conteúdos</span></a>
+        <a class="btn btn-secundario" href="<?= e(url('admin/modelos.php')) ?>"><i class="fa-solid fa-palette" aria-hidden="true"></i><span>Modelos (<?= count($modelos) ?>)</span></a>
+    </div>
 </div>
 
-<?php $temWord = (bool) array_filter($modelos, static fn ($m) => $m['tipo'] === 'docx'); ?>
 <?php if (!$pastaOk): ?>
     <div class="alerta alerta-erro" role="alert"><span class="alerta-icone" aria-hidden="true"><i class="fa-solid fa-folder-minus"></i></span>
         <p><strong>A pasta dos certificados não está acessível:</strong> <code><?= e((string) config('certificados.pasta')) ?></code>. Isso acontece ao mudar de computador ou para a hospedagem.
@@ -235,86 +239,152 @@ require BASE_PATH . '/includes/header.php';
     </div>
 <?php endif; ?>
 
-<div class="grade-indicadores">
-    <div class="indicador"><span>Modelos cadastrados</span><strong><?= count($modelos) ?></strong></div>
-    <div class="indicador ok"><span>PDFs gerados pelo sistema</span><strong><?= (int) $ind['gerados'] ?></strong></div>
-    <div class="indicador alerta-ind"><span>Ativos sem PDF</span><strong><?= (int) $ind['sem_pdf'] ?></strong></div>
-    <div class="indicador ok"><span>E-mails enviados</span><strong><?= (int) $ind['enviados'] ?></strong></div>
-    <div class="indicador alerta-ind"><span>Prontos para enviar</span><strong><?= (int) $ind['a_enviar'] ?></strong></div>
-    <div class="indicador <?= $diag['pronto'] ? 'ok' : 'alerta-ind' ?>"><span>Gerador de PDF</span><strong class="indicador-texto"><?= $diag['pronto'] ? 'Pronto' : 'Pendente' ?></strong></div>
+<section class="fluxo-emissao" aria-label="Situação da emissão">
+    <ol class="fluxo-etapas">
+        <li class="fluxo-etapa aguardando"><span class="fluxo-icone"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i></span>
+            <span class="fluxo-txt"><strong><?= (int) $ind['sem_pdf'] ?></strong><small>Alunos sem PDF</small></span></li>
+        <li class="fluxo-etapa"><span class="fluxo-icone"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i></span>
+            <span class="fluxo-txt"><strong><?= (int) $ind['gerados'] ?></strong><small>PDFs gerados</small></span></li>
+        <li class="fluxo-etapa aguardando"><span class="fluxo-icone"><i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i></span>
+            <span class="fluxo-txt"><strong><?= (int) $ind['a_enviar'] ?></strong><small>Prontos para enviar</small></span></li>
+        <li class="fluxo-etapa concluida"><span class="fluxo-icone"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
+            <span class="fluxo-txt"><strong><?= (int) $ind['enviados'] ?></strong><small>E-mails enviados</small></span></li>
+    </ol>
+    <div class="fluxo-status">
+        <span class="status-chip <?= $diag['pronto'] ? 'ok' : 'erro' ?>"><i class="fa-solid fa-gears" aria-hidden="true"></i> Gerador de PDF: <strong><?= $diag['pronto'] ? 'Pronto' : 'Pendente' ?></strong></span>
+        <span class="status-chip <?= $pastaOk ? 'ok' : 'erro' ?>"><i class="fa-solid fa-folder" aria-hidden="true"></i> Pasta: <strong><?= $pastaOk ? 'acessível' : 'não encontrada' ?></strong></span>
+        <span class="status-chip <?= $modelos ? 'ok' : 'erro' ?>"><i class="fa-solid fa-palette" aria-hidden="true"></i> Modelos: <strong><?= count($modelos) ?></strong></span>
+    </div>
+</section>
+
+<div class="emissao-abas" role="tablist" aria-label="Passos da emissão">
+    <button type="button" role="tab" id="aba-gerar" data-aba="painel-gerar" aria-controls="painel-gerar" aria-selected="<?= $abaEnviar ? 'false' : 'true' ?>">
+        <span class="passo-num">1</span>
+        <span class="emissao-aba-txt"><strong>Gerar certificados</strong><small>Cria os PDFs na pasta do curso e da turma</small></span>
+        <span class="emissao-aba-conta"><?= (int) $ind['sem_pdf'] ?> sem PDF</span>
+    </button>
+    <button type="button" role="tab" id="aba-enviar" data-aba="painel-enviar" aria-controls="painel-enviar" aria-selected="<?= $abaEnviar ? 'true' : 'false' ?>">
+        <span class="passo-num verde">2</span>
+        <span class="emissao-aba-txt"><strong>Enviar por e-mail</strong><small>PDF em anexo e link do portal</small></span>
+        <span class="emissao-aba-conta"><?= (int) $ind['a_enviar'] ?> para enviar</span>
+    </button>
 </div>
 
-<div class="grade-2 grade-emissao">
-    <section class="card card-passo" id="gerar">
-        <div class="card-passo-topo"><span class="passo-num">1</span><div><h2>Gerar certificados</h2><p class="texto-pequeno">Preenche o modelo com os dados de cada aluno e salva o PDF em <code>&lt;curso&gt;/&lt;turma&gt;/</code>.</p></div></div>
-        <form method="post" data-carregando data-confirmar="Gerar os certificados agora?" data-confirmar-texto="Os PDFs serão criados na pasta do curso e da turma e ficarão disponíveis no portal. Você acompanha o progresso na próxima tela." data-confirmar-ok="Sim, gerar certificados">
-            <?= csrf_campo() ?>
-            <input type="hidden" name="acao" value="gerar_lote">
-            <div class="grade-campos">
-                <div class="campo campo-largo">
-                    <label for="g-modelo">Modelo</label>
-                    <select id="g-modelo" name="modelo_id">
-                        <option value="">Automático (modelo do curso ou o padrão)</option>
-                        <?php foreach ($modelos as $m): ?><option value="<?= (int) $m['id'] ?>"><?= e($m['nome']) ?><?= $m['padrao'] ? ' — padrão' : '' ?></option><?php endforeach; ?>
-                    </select>
+<section class="card painel-emissao" id="painel-gerar" role="tabpanel" aria-labelledby="aba-gerar" <?= $abaEnviar ? 'hidden' : '' ?>>
+    <form method="post" data-carregando data-confirmar="Gerar os certificados agora?" data-confirmar-texto="Os PDFs serão criados na pasta do curso e da turma e ficarão disponíveis no portal. Você acompanha o progresso na próxima tela." data-confirmar-ok="Sim, gerar certificados">
+        <?= csrf_campo() ?>
+        <input type="hidden" name="acao" value="gerar_lote">
+        <div class="emissao-layout">
+            <div class="emissao-principal">
+                <div class="etapa-form">
+                    <h3><span class="etapa-n">1</span> Curso e turma</h3>
+                    <div class="grade-campos">
+                        <div class="campo"><label for="g-curso">Curso</label><select id="g-curso" name="curso" data-filtra-turmas="g-turma"><?= $opcoesCurso() ?></select></div>
+                        <div class="campo"><label for="g-turma">Turma</label><select id="g-turma" name="turma"><?= $opcoesTurma() ?></select></div>
+                    </div>
                 </div>
-                <div class="campo"><label for="g-curso">Curso</label><select id="g-curso" name="curso" data-filtra-turmas="g-turma"><?= $opcoesCurso() ?></select></div>
-                <div class="campo"><label for="g-turma">Turma</label><select id="g-turma" name="turma"><?= $opcoesTurma() ?></select></div>
-            </div>
-            <?= $seletor('gerar', '') ?>
-            <fieldset class="escopo" data-so-filtro>
-                <legend class="sr-only">Quais alunos</legend>
-                <label class="check-inline"><input type="radio" name="escopo" value="sem_pdf" checked> Somente quem ainda não tem PDF</label>
-                <label class="check-inline"><input type="radio" name="escopo" value="todos"> Todos (gera novamente e substitui)</label>
-            </fieldset>
-            <div class="caixa-pasta <?= $pastaOk ? '' : 'com-erro' ?>">
-                <div class="caixa-pasta-topo">
-                    <strong>Onde os PDFs são salvos</strong>
-                    <span class="selo <?= $pastaOk ? 'selo-ok' : 'selo-erro' ?>"><i class="fa-solid <?= $pastaOk ? 'fa-check' : 'fa-xmark' ?>" aria-hidden="true"></i> <?= $pastaOk ? 'Pasta pronta' : 'Pasta não encontrada' ?></span>
+                <div class="etapa-form">
+                    <h3><span class="etapa-n">2</span> Alunos</h3>
+                    <?= $seletor('gerar', '') ?>
+                    <fieldset class="escopo opcoes-cartao" data-so-filtro>
+                        <legend class="sr-only">Quais alunos da turma</legend>
+                        <label><input type="radio" name="escopo" value="sem_pdf" checked> <span><strong>Só quem ainda não tem PDF</strong><small>Recomendado</small></span></label>
+                        <label><input type="radio" name="escopo" value="todos"> <span><strong>Todos da turma</strong><small>Gera de novo e substitui os PDFs</small></span></label>
+                    </fieldset>
                 </div>
-                <code><?= e(rtrim((string) config('certificados.pasta'), '\\/')) ?><?= DIRECTORY_SEPARATOR ?>&lt;curso&gt;<?= DIRECTORY_SEPARATOR ?>&lt;turma&gt;<?= DIRECTORY_SEPARATOR ?>Certificado - Nome do Aluno.pdf</code>
-                <a class="btn btn-secundario btn-pequeno" href="<?= e(url('admin/configuracoes.php')) ?>#certificados-pasta"><i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>Alterar a pasta dos certificados</span></a>
-                <span>Cada PDF já fica vinculado ao aluno: ele pode baixar no portal e você pode enviar por e-mail no passo 2. Turmas grandes são processadas em etapas, com barra de progresso.</span>
+                <div class="etapa-form">
+                    <h3><span class="etapa-n">3</span> Modelo do certificado</h3>
+                    <div class="campo">
+                        <label for="g-modelo" class="sr-only">Modelo</label>
+                        <select id="g-modelo" name="modelo_id">
+                            <option value="">Automático (modelo do curso ou o padrão)</option>
+                            <?php foreach ($modelos as $m): ?><option value="<?= (int) $m['id'] ?>"><?= e($m['nome']) ?><?= $m['padrao'] ? ' — padrão' : '' ?></option><?php endforeach; ?>
+                        </select>
+                        <p class="ajuda">A página 2 usa o conteúdo e o instrutor de <a href="<?= e(url('admin/cursos.php')) ?>">Cursos e conteúdos</a>.</p>
+                    </div>
+                </div>
             </div>
-            <button type="submit" class="btn btn-primario btn-bloco" <?= ($diag['pronto'] && $modelos) ? '' : 'disabled' ?>>
-                <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
-                <span>Gerar certificados</span>
-            </button>
-        </form>
-    </section>
+            <aside class="emissao-lateral">
+                <div class="caixa-pasta <?= $pastaOk ? '' : 'com-erro' ?>">
+                    <div class="caixa-pasta-topo">
+                        <strong><i class="fa-solid fa-folder-tree" aria-hidden="true"></i> Onde os PDFs são salvos</strong>
+                        <span class="selo <?= $pastaOk ? 'selo-ok' : 'selo-erro' ?>"><i class="fa-solid <?= $pastaOk ? 'fa-check' : 'fa-xmark' ?>" aria-hidden="true"></i> <?= $pastaOk ? 'Pasta pronta' : 'Pasta não encontrada' ?></span>
+                    </div>
+                    <code><?= e(rtrim((string) config('certificados.pasta'), '\\/')) ?><?= DIRECTORY_SEPARATOR ?>&lt;curso&gt;<?= DIRECTORY_SEPARATOR ?>&lt;turma&gt;<?= DIRECTORY_SEPARATOR ?>Certificado - Nome do Aluno.pdf</code>
+                    <a class="link-acao" href="<?= e(url('admin/configuracoes.php')) ?>#certificados-pasta"><i class="fa-solid fa-pen" aria-hidden="true"></i> Alterar a pasta dos certificados</a>
+                </div>
+                <ul class="lista-info">
+                    <li><i class="fa-solid fa-link" aria-hidden="true"></i> <span>Cada PDF já fica liberado para o aluno baixar no portal.</span></li>
+                    <li><i class="fa-solid fa-layer-group" aria-hidden="true"></i> <span>Turmas grandes são processadas em etapas, com barra de progresso.</span></li>
+                    <li><i class="fa-solid fa-arrow-right" aria-hidden="true"></i> <span>Depois, envie por e-mail na aba <strong>2</strong>.</span></li>
+                </ul>
+                <button type="submit" class="btn btn-primario btn-bloco btn-grande" <?= $podeGerar ? '' : 'disabled' ?>>
+                    <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+                    <span>Gerar certificados</span>
+                </button>
+            </aside>
+        </div>
+    </form>
+</section>
 
-    <section class="card card-passo" id="enviar">
-        <div class="card-passo-topo"><span class="passo-num verde">2</span><div><h2>Enviar por e-mail</h2><p class="texto-pequeno">Envia o PDF em anexo, com o link do portal, para o e-mail cadastrado de cada aluno.</p></div></div>
-        <form method="post" data-carregando data-confirmar="Enviar os certificados por e-mail?" data-confirmar-texto="Cada aluno recebe o PDF em anexo e o link do portal, no e-mail cadastrado. Você acompanha o envio na próxima tela." data-confirmar-ok="Sim, enviar e-mails">
-            <?= csrf_campo() ?>
-            <input type="hidden" name="acao" value="enviar_lote">
-            <div class="grade-campos">
-                <div class="campo"><label for="e-curso">Curso</label><select id="e-curso" name="curso" data-filtra-turmas="e-turma"><?= $opcoesCurso() ?></select></div>
-                <div class="campo"><label for="e-turma">Turma</label><select id="e-turma" name="turma"><?= $opcoesTurma() ?></select></div>
-                <div class="campo campo-largo"><label for="e-assunto">Assunto</label><input type="text" id="e-assunto" name="assunto" maxlength="200" value="<?= e($textos['assunto']) ?>"></div>
-                <div class="campo campo-largo">
-                    <label for="e-mensagem">Mensagem</label>
-                    <textarea id="e-mensagem" name="mensagem" rows="6" maxlength="5000"><?= e($textos['mensagem']) ?></textarea>
-                    <p class="ajuda">Use: <code>{nome}</code> <code>{primeiro_nome}</code> <code>{curso}</code> <code>{turma}</code> <code>{link_portal}</code></p>
+<section class="card painel-emissao" id="painel-enviar" role="tabpanel" aria-labelledby="aba-enviar" <?= $abaEnviar ? '' : 'hidden' ?>>
+    <form method="post" data-carregando data-confirmar="Enviar os certificados por e-mail?" data-confirmar-texto="Cada aluno recebe o PDF em anexo e o link do portal, no e-mail cadastrado. Você acompanha o envio na próxima tela." data-confirmar-ok="Sim, enviar e-mails">
+        <?= csrf_campo() ?>
+        <input type="hidden" name="acao" value="enviar_lote">
+        <div class="emissao-layout">
+            <div class="emissao-principal">
+                <div class="etapa-form">
+                    <h3><span class="etapa-n verde">1</span> Curso e turma</h3>
+                    <div class="grade-campos">
+                        <div class="campo"><label for="e-curso">Curso</label><select id="e-curso" name="curso" data-filtra-turmas="e-turma"><?= $opcoesCurso() ?></select></div>
+                        <div class="campo"><label for="e-turma">Turma</label><select id="e-turma" name="turma"><?= $opcoesTurma() ?></select></div>
+                    </div>
+                </div>
+                <div class="etapa-form">
+                    <h3><span class="etapa-n verde">2</span> Destinatários</h3>
+                    <?= $seletor('enviar', $preSel) ?>
+                    <fieldset class="escopo opcoes-cartao" data-so-filtro>
+                        <legend class="sr-only">Quais alunos da turma</legend>
+                        <label><input type="radio" name="escopo" value="nao_enviados" checked> <span><strong>Só quem ainda não recebeu</strong><small>Recomendado</small></span></label>
+                        <label><input type="radio" name="escopo" value="todos"> <span><strong>Todos da turma</strong><small>Reenvia para quem já recebeu</small></span></label>
+                    </fieldset>
+                </div>
+                <div class="etapa-form">
+                    <h3><span class="etapa-n verde">3</span> Mensagem</h3>
+                    <div class="campo"><label for="e-assunto">Assunto</label><input type="text" id="e-assunto" name="assunto" maxlength="200" value="<?= e($textos['assunto']) ?>"></div>
+                    <div class="campo">
+                        <label for="e-mensagem">Texto do e-mail</label>
+                        <textarea id="e-mensagem" name="mensagem" rows="7" maxlength="5000"><?= e($textos['mensagem']) ?></textarea>
+                        <div class="chips-variaveis" data-inserir-em="e-mensagem">
+                            <span>Inserir:</span>
+                            <?php foreach (['nome' => 'Nome', 'primeiro_nome' => 'Primeiro nome', 'curso' => 'Curso', 'turma' => 'Turma', 'link_portal' => 'Link do portal'] as $v => $r): ?>
+                                <button type="button" class="chip-var" data-var="{<?= e($v) ?>}" title="Insere {<?= e($v) ?>}"><?= e($r) ?></button>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
                 </div>
             </div>
-            <?= $seletor('enviar', $preSel) ?>
-            <fieldset class="escopo" data-so-filtro>
-                <legend class="sr-only">Quais alunos</legend>
-                <label class="check-inline"><input type="radio" name="escopo" value="nao_enviados" checked> Somente quem ainda não recebeu</label>
-                <label class="check-inline"><input type="radio" name="escopo" value="todos"> Todos (reenviar)</label>
-            </fieldset>
-            <button type="submit" class="btn btn-destaque btn-bloco">
-                <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
-                <span>Enviar certificados</span>
-            </button>
-            <p class="texto-pequeno espaco-topo">Só recebem os alunos ativos, com e-mail e com PDF. Contas Gmail enviam no máximo cerca de 500 e-mails por dia.</p>
-        </form>
-    </section>
-</div>
+            <aside class="emissao-lateral">
+                <div class="caixa-regras">
+                    <strong><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Quem recebe</strong>
+                    <ul class="lista-info">
+                        <li><i class="fa-solid fa-user-check" aria-hidden="true"></i> <span>Alunos <strong>ativos</strong></span></li>
+                        <li><i class="fa-solid fa-at" aria-hidden="true"></i> <span>Com <strong>e-mail</strong> cadastrado</span></li>
+                        <li><i class="fa-solid fa-file-circle-check" aria-hidden="true"></i> <span>Com o <strong>PDF já gerado</strong> (aba 1)</span></li>
+                    </ul>
+                    <p class="texto-pequeno">Contas Gmail enviam no máximo cerca de 500 e-mails por dia.</p>
+                </div>
+                <button type="submit" class="btn btn-destaque btn-bloco btn-grande">
+                    <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+                    <span>Enviar certificados</span>
+                </button>
+            </aside>
+        </div>
+    </form>
+</section>
 
 <section class="card">
-    <h2>Histórico de emissões e envios</h2>
+    <div class="card-titulo-linha"><h2><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Histórico de emissões e envios</h2><span class="texto-pequeno">Últimas 15 tarefas</span></div>
     <div class="tabela-wrapper">
         <table>
             <thead><tr><th>Início</th><th>Tarefa</th><th class="col-progresso">Progresso</th><th>Resultado</th><th>Situação</th><th class="acoes"></th></tr></thead>
