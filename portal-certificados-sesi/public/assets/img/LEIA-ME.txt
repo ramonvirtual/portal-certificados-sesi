@@ -1,0 +1,6 @@
+Logotipo oficial: coloque o arquivo do logotipo do SESI nesta pasta
+(ex.: logo-sesi.svg ou logo-sesi.png) e configure no .env:
+
+LOGO_URL=/assets/img/logo-sesi.svg
+
+O arquivo logo.svg atual é apenas um ícone neutro de certificado.

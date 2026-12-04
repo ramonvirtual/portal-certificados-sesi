@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Certificados">
+  <rect width="48" height="48" rx="12" fill="#0057a8"/>
+  <path d="M15 11h13l6 6v20a2 2 0 0 1-2 2H15a2 2 0 0 1-2-2V13a2 2 0 0 1 2-2z" fill="#fff"/>
+  <path d="M28 11v6h6" fill="#cfe2f6"/>
+  <circle cx="23.5" cy="26" r="5" fill="none" stroke="#003b73" stroke-width="2"/>
+  <path d="m21 30.5-1.5 5.5 4-2 4 2-1.5-5.5" fill="#003b73"/>
+</svg>

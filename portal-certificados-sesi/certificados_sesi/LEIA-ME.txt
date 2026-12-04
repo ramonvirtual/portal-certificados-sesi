@@ -1,0 +1,3 @@
+Coloque aqui os certificados em PDF (podem ser organizados em subpastas).
+Esta pasta NUNCA deve ficar dentro de public/.
+Para usar outro local (ex.: C:\\certificados_sesi), defina CERTIFICADOS_PATH no arquivo .env.

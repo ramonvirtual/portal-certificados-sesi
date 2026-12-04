@@ -1,0 +1,11 @@
+/certificados_sesi/*
+!/certificados_sesi/.htaccess
+!/certificados_sesi/LEIA-ME.txt
+.env
+/logs/*
+!/logs/.htaccess
+!/logs/.gitignore
+/tests/tmp/
+/anexos_suporte/*
+!/anexos_suporte/.htaccess
+!/anexos_suporte/LEIA-ME.txt

@@ -1,0 +1,42 @@
+/certificados_sesi/*
+!/certificados_sesi/.htaccess
+!/certificados_sesi/LEIA-ME.txt
+.env
+/logs/*
+!/logs/.htaccess
+!/logs/.gitignore
+/tests/tmp/
+/anexos_suporte/*
+!/anexos_suporte/.htaccess
+!/anexos_suporte/LEIA-ME.txt
+# Configurações e credenciais
+.env
+.env.*
+!.env.example
+config/database.php
+config/mail.php
+
+# Dependências
+/vendor/
+/node_modules/
+
+# Arquivos temporários
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Arquivos de backup
+*.sql
+*.zip
+*.rar
+*.bak
+
+# Certificados e documentos privados
+/uploads/
+/certificados/
+/storage/private/
+
+# Configurações locais
+.vscode/
+.idea/

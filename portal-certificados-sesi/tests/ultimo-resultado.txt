@@ -1,0 +1,272 @@
+
+▶ Unitário — normalização e validação
+  ✓ CPF válido com pontuação
+  ✓ CPF válido sem pontuação
+  ✓ CPF com dígito verificador errado é rejeitado
+  ✓ CPF com dígitos repetidos é rejeitado
+  ✓ CPF com 10 dígitos é rejeitado
+  ✓ E-mail é normalizado (espaços e maiúsculas)
+  ✓ Nome do arquivo segue o padrão Certificado_Nome_SESI.pdf
+  ✓ CPF é mascarado na exibição
+  ✓ Datas dd/mm/aaaa válidas e inválidas
+  ✓ Texto normalizado sem acentos
+
+▶ Unitário — associação de arquivos
+  ✓ Associa pelo nome completo no arquivo
+  ✓ Associa por similaridade (nome do cadastro mais longo que o do arquivo)
+  ✓ Associa pelo nome de arquivo informado na planilha
+  ✓ Associa pelo CPF no nome do arquivo
+  ✓ Mesma pessoa em 2 cursos sem pista do curso → ambíguo (não associa)
+  ✓ Ambiguidade resolvida pelo código do curso no nome do arquivo
+  ✓ Arquivo sem participante correspondente não é associado
+  ✓ Prefere o nome mais longo (Ana Lima Souza, não Ana Lima)
+  ✓ Mesma pessoa em 2 turmas: desempata pela turma (subpasta T2)
+  ✓ Índice ignora participante já associado
+
+▶ Cadastro do primeiro administrador (CLI)
+  ✓ bin/criar-admin.php cria o administrador
+  ✓ Senha armazenada com password_hash()
+
+▶ Acesso não autorizado ao painel administrativo
+  ✓ Dashboard sem login redireciona para o login
+  ✓ admin/certificados.php sem login é bloqueado
+  ✓ admin/sincronizar.php sem login é bloqueado
+  ✓ admin/importar.php sem login é bloqueado
+  ✓ admin/exportar.php sem login é bloqueado
+  ✓ POST administrativo sem sessão é recusado
+  ✓ Login com token CSRF inválido é recusado
+  ✓ Senha errada mostra mensagem genérica
+  ✓ Login correto redireciona ao painel
+  ✓ Dashboard exibe indicadores
+
+▶ Importação da planilha CSV
+  ✓ Relatório: 7 inseridos, 2 ignorados
+  ✓ Linhas inválidas são detalhadas
+  ✓ E-mail e CPF gravados normalizados
+  ✓ Telefone não é armazenado (minimização LGPD)
+  ✓ Reimportar a mesma planilha não duplica registros
+  ✓ Arquivo que não é CSV é recusado
+
+▶ Sincronização com a pasta local (painel)
+  ✓ Sincronização concluída com sucesso
+  ✓ Lê só os PDFs da pasta e subpastas (ignora .xlsx, ocultos e atalho para fora da pasta)
+  ✓ 6 associados e 1 sem correspondência
+  ✓ Arquivo sem correspondência listado no painel
+  ✓ Associação por similaridade de nome (arquivo em subpasta)
+  ✓ Associação pela matrícula
+  ✓ Segunda sincronização não duplica vínculos
+  ✓ Sincronização agendada via CLI (bin/sincronizar.php)
+
+▶ Proteção contra XSS, SQL Injection e injeção em CSV
+  ✓ Nome com <script> é exibido escapado
+  ✓ Exportação CSV neutraliza fórmulas
+  ✓ SQL injection na pesquisa não retorna dados
+
+▶ Consulta por CPF válido + certificado encontrado
+  ✓ Página inicial carrega com token CSRF
+  ✓ CPF com pontuação aceito; pede código de confirmação
+  ✓ Código de 6 dígitos enviado ao e-mail cadastrado
+  ✓ Antes de confirmar o código, não há acesso a nenhum PDF
+  ✓ Mensagem de sucesso exibida
+  ✓ Nome completo do participante
+  ✓ Nome do curso por extenso
+  ✓ Data de emissão
+  ✓ Situação do certificado
+  ✓ CPF mascarado no resultado
+  ✓ Resposta não expõe caminho do arquivo nem ID interno
+  ✓ Código não pode ser reutilizado
+
+▶ Download de PDF
+  ✓ HTTP 200
+  ✓ Content-Type application/pdf
+  ✓ Arquivo: Certificado_Carlos_Eduardo_Lima_SESI.pdf
+  ✓ PDF íntegro transmitido pelo PHP (150193 bytes)
+  ✓ Sem cache do documento
+
+▶ Visualização de PDF
+  ✓ Página com visualizador, botão voltar e baixar
+  ✓ Rota protegida exibe o PDF inline
+  ✓ PDF só pode ser incorporado pelo próprio portal
+  ✓ Retorno à tela de consulta mantém o resultado da sessão
+
+▶ Tentativa de download sem autorização
+  ✓ Token válido usado em outra sessão → 403
+  ✓ Visualização em outra sessão → 403
+  ✓ Token malformado → 403
+  ✓ Token aleatório → 403
+  ✓ Tentativas negadas registradas no log
+
+▶ Consulta por CPF inválido
+  ✓ Dígito verificador inválido → mensagem clara
+  ✓ Quantidade de dígitos validada
+  ✓ Formato de e-mail validado
+
+▶ Consulta por e-mail válido (maiúsculas e espaços)
+  ✓ E-mail normalizado e aceito
+  ✓ Código errado informa tentativas restantes
+  ✓ Certificado localizado pelo e-mail
+
+▶ Consulta por e-mail inexistente / certificado não encontrado
+  ✓ Modo estrito: resposta idêntica à de cadastro existente (anti-enumeração)
+  ✓ Nenhum e-mail é enviado para dados inexistentes
+  ✓ Nenhum código é aceito e a tentativa é encerrada após 5 erros
+  ✓ Modo informativo: exibe "Não encontramos um certificado..."
+  ✓ Nenhum dado de terceiros na resposta
+  ✓ Modo informativo: e-mail de destino mascarado
+
+▶ Certificado inativo
+  ✓ Inativo: nenhum código enviado (resposta genérica)
+  ✓ Modo informativo: avisa que o certificado não está disponível
+  ✓ Cadastro sem e-mail: CPF sozinho NUNCA libera o certificado
+  ✓ Administrador desativa certificado
+  ✓ Certificado desativado deixa de ser baixado, mesmo com sessão confirmada
+  ✓ Administrador reativa certificado
+
+▶ Validação de MIME type e conteúdo do arquivo
+  ✓ Arquivo sem assinatura %PDF não é entregue
+
+▶ Proteção contra acesso a arquivos fora da pasta (path traversal)
+  ✓ Caminho recusado: ../segredo.txt
+  ✓ Caminho recusado: ../../tests/tmp/segredo.txt
+  ✓ Caminho recusado: /home/claude/portal-certificados-sesi/tests/tmp/segredo.txt
+  ✓ Caminho recusado: CURSO001/../../segredo.txt
+  ✓ Caminho recusado: Atalho Carlos Eduardo Lima.pdf
+
+▶ Pasta de certificados inacessível
+  ✓ Usuário recebe mensagem amigável (503)
+  ✓ Caminho da pasta não é exposto
+  ✓ Sincronização registra o erro
+  ✓ Pasta inacessível não apaga vínculos existentes
+  ✓ Painel avisa que a pasta não foi encontrada
+  ✓ Detalhe técnico vai apenas para o log do servidor
+
+▶ Arquivo removido da pasta
+  ✓ Download mostra "certificado indisponível" (404)
+  ✓ Sincronização detecta e desvincula o arquivo removido
+  ✓ Participante vê "em processamento" em vez de erro
+
+▶ Arquivo renomeado/movido na pasta
+  ✓ Reassociado ao novo caminho na mesma sincronização
+  ✓ Sessão já confirmada continua baixando o arquivo movido
+
+▶ Pasta vazia não apaga vínculos
+  ✓ Pasta vazia (ex.: unidade de rede desmontada) aborta sem apagar vínculos
+
+▶ Vínculo manual de arquivo sem correspondência
+  ✓ Administrador vincula PDF manualmente
+
+▶ Tentativas excessivas de consulta
+  ✓ Bloqueio após o limite por IP (12 consultas / 15 min)
+  ✓ Mensagem orienta aguardar
+  ✓ Limite de 3 códigos por CPF/e-mail por hora
+  ✓ Login administrativo bloqueado após 5 senhas erradas
+  ✓ Mesmo a senha correta é recusada durante o bloqueio
+
+▶ Proteção CSRF na consulta pública
+  ✓ Requisição sem token CSRF é recusada
+  ✓ Requisição de outra origem é recusada
+
+▶ Falha de conexão com MySQL
+  ✓ Consulta responde 503 com mensagem amigável
+  ✓ Nenhuma informação técnica exposta
+  ✓ Painel responde 503 sem detalhes técnicos
+
+▶ Segurança HTTP e diretórios sensíveis
+  ✓ Content-Security-Policy restritiva
+  ✓ Cabeçalhos nosniff e anti-clickjacking
+  ✓ Cookie de sessão HttpOnly
+  ✓ Fora da raiz pública: /../.env.example
+  ✓ Fora da raiz pública: /../config/config.php
+  ✓ Fora da raiz pública: /../includes/functions.php
+  ✓ Fora da raiz pública: /../database/schema.sql
+
+▶ Logs de auditoria e LGPD
+  ✓ Consultas registradas em logs_consultas (55)
+  ✓ Log de consultas não armazena o CPF/e-mail pesquisado
+  ✓ Ações administrativas auditadas
+  ✓ Logs técnicos não contêm CPF/e-mail em claro
+  ✓ Retenção anonimiza IPs antigos (LOG_RETENCAO_DIAS)
+  ✓ Página de Política de Privacidade disponível
+
+▶ Suporte — solicitação pelo participante
+  ✓ Formulário de suporte abre com o assunto pré-selecionado
+  ✓ Página inicial tem o botão especial de suporte
+  ✓ Validação dos campos com mensagens claras
+  ✓ Dados digitados são mantidos após erro
+  ✓ Robôs (campo armadilha) são descartados
+  ✓ Solicitação válida redireciona ao acompanhamento
+  ✓ Gravada com protocolo SUP-2026-000001, dados normalizados e situação 'aberto'
+  ✓ Tela de sucesso mostra o protocolo
+  ✓ Mensagem do participante é exibida escapada (XSS)
+  ✓ Participante recebe e-mail com protocolo e link de acompanhamento
+  ✓ Equipe recebe aviso de nova solicitação
+
+▶ Suporte — acompanhamento pelo participante
+  ✓ Sem identificação, só o protocolo não mostra a conversa
+  ✓ Protocolo com e-mail errado é recusado
+  ✓ Link com token inválido é recusado
+  ✓ Link do e-mail dá acesso e remove o token da barra de endereço
+  ✓ Participante vê a conversa e a situação
+  ✓ Acesso por protocolo + e-mail (sem diferenciar maiúsculas)
+
+▶ Suporte — atendimento pela equipe
+  ✓ Área de suporte do painel exige login
+  ✓ Painel mostra o contador de solicitações pendentes
+  ✓ Solicitação aparece na lista de pendentes
+  ✓ Detalhe mostra dados e certificados do mesmo CPF
+  ✓ Ao abrir, a situação passa para "Em análise"
+  ✓ Resposta registrada e situação "Respondido"
+  ✓ Participante recebe a resposta por e-mail
+  ✓ Resposta da equipe aparece no acompanhamento
+  ✓ Nova mensagem do participante reabre a solicitação
+  ✓ Equipe conclui a solicitação
+  ✓ Atendimento registrado na auditoria
+
+▶ Turma: importação, filtros e resultado
+  ✓ Registro antigo sem turma recebe a turma; a 2ª turma cria outro registro
+  ✓ 3 registros novos (1 atualizado)
+  ✓ Reimportar com turma não duplica
+  ✓ Filtro por curso
+  ✓ Lista de turmas acompanha o curso escolhido
+  ✓ Filtro por curso + turma
+  ✓ Filtro "sem turma informada"
+  ✓ Exportação respeita curso e turma e inclui a coluna Turma
+
+▶ Editar, incluir e excluir participante
+  ✓ Edição exige login
+  ✓ Formulário carrega os dados atuais
+  ✓ Edição salva e normaliza os dados
+  ✓ Nome do curso por extenso atualizado
+  ✓ Validação na edição
+  ✓ Impede duplicar participante no mesmo curso/turma
+  ✓ Recusa caminho de PDF fora da pasta
+  ✓ Vincula PDF manualmente pela edição
+  ✓ Inclusão manual de participante
+  ✓ Exclusão pela lista
+  ✓ Exclusão pela tela de edição (o PDF na pasta é mantido)
+  ✓ Edição, inclusão e exclusão auditadas
+  ✓ Resultado público mostra a turma
+
+▶ Anexos PDF no suporte
+  ✓ Arquivo que não é PDF é recusado
+  ✓ Arquivo .pdf falso (conteúdo HTML) é recusado
+  ✓ PDF acima de 10 MB é recusado
+  ✓ Máximo de 3 PDFs por mensagem
+  ✓ Nada é gravado quando o anexo é inválido
+  ✓ Solicitação com PDF anexado é aceita
+  ✓ PDF gravado na pasta privada com nome aleatório e integridade (SHA-256)
+  ✓ Anexo aparece na conversa do participante
+  ✓ Participante baixa o próprio anexo
+  ✓ Outra pessoa não consegue baixar o anexo
+  ✓ Equipe logada baixa o anexo
+  ✓ Painel mostra o anexo e oferece envio de PDF na resposta
+  ✓ Equipe responde só com o PDF anexado
+  ✓ E-mail avisa que há anexo (o arquivo fica no portal, não vai por e-mail)
+  ✓ Participante envia PDF na resposta
+  ✓ Envio acima do limite do servidor mostra aviso claro (não "sessão expirada")
+
+▶ Logout administrativo
+  ✓ Após logout, o painel volta a exigir login
+
+============================================================
+Resultado: 201 aprovados, 0 reprovados

@@ -1,0 +1,53 @@
+{
+  "pagina": {
+    "largura": 297,
+    "altura": 210.02
+  },
+  "paginas": [
+    {
+      "fundo": "fundo-1.jpg",
+      "elementos": [
+        {
+          "texto": "Certificamos que **{NOME|maiusculas},** participou do curso de **{TREINAMENTO}**, promovido pela **Escola SESI de Gestão em SST – {POLO},** em parceria com a empresa **{EMPRESA}**, realizado no {DIAPERIODO} **{DATA_TREINAMENTO}**, com carga horária de **{CARGA_HORÁRIA}**, tendo alcançado desempenho satisfatório.",
+          "x": 23.92,
+          "y": 88.84,
+          "l": 249.17,
+          "a": 41,
+          "fonte": "Carlito",
+          "tamanho": 18,
+          "entrelinha": 1.4667,
+          "cor": "#000000",
+          "alinhamento": "justificado"
+        },
+        {
+          "texto": "{LOCAL}, {DATA_EMISSÃO} {EMISSÃO}",
+          "x": 150,
+          "y": 132.33,
+          "l": 119.73,
+          "a": 0,
+          "fonte": "Carlito",
+          "tamanho": 15.48,
+          "entrelinha": 1.2,
+          "cor": "#000000",
+          "alinhamento": "direita"
+        },
+        {
+          "texto": "**{RESPONSÁVEL_TÉCNICO}**\n*Responsável Técnico*\n{TITULAÇÃO}\n{CREA}",
+          "x": 87.35,
+          "y": 155.24,
+          "l": 110,
+          "a": 0,
+          "fonte": "Carlito",
+          "tamanho": 13.56,
+          "entrelinha": 1.2124,
+          "cor": "#000000",
+          "alinhamento": "centro"
+        }
+      ]
+    },
+    {
+      "fundo": "fundo-2.jpg",
+      "elementos": []
+    }
+  ]
+}

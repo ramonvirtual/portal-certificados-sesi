@@ -1,0 +1,2 @@
+Pasta privada dos modelos de certificado (.docx) enviados pelo painel.
+Não apague: os arquivos têm nomes aleatórios e são usados na emissão.

@@ -1,0 +1,9 @@
+Modelo visual SESI SST 2026 (pronto para usar)
+
+Criado a partir de Modelo_Cerficado_-_Mala_Direta_2026:
+- fundo-1.jpg: arte da página 1 (sem os campos variáveis)
+- fundo-2.jpg: página 2 (Conteúdo Programático), fixa
+- layout.json: posição, fonte e texto de cada campo
+
+No painel: Emissão > Modelos > "Instalar modelo SESI pronto".
+Funciona em qualquer hospedagem (não precisa de LibreOffice).
