@@ -6,6 +6,8 @@
 -- Instalação nova: não é necessário (já está no schema.sql).
 -- =====================================================================
 
+SET NAMES utf8mb4; -- textos com acento corretos em qualquer cliente (phpMyAdmin, linha de comando)
+
 ALTER TABLE certificados
   ADD COLUMN turma VARCHAR(100) NULL COMMENT 'Turma/classe (opcional)' AFTER curso,
   ADD KEY idx_certificados_nome (nome),

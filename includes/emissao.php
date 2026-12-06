@@ -2,17 +2,14 @@
 /**
  * Emissão automática de certificados.
  *
- * Dois tipos de modelo:
- *  - VISUAL (recomendado, funciona em qualquer hospedagem): arte do certificado como imagem de fundo +
- *    caixas de texto com campos {CAMPO}. O PDF é gerado em PHP puro (includes/pdf.php), sem programas externos.
- *  - WORD (.docx): campos de mala direta «CAMPO» preenchidos em PHP e convertidos pelo LibreOffice
- *    (só onde ele puder ser instalado: computador local, VPS).
+ * Modelo VISUAL (funciona em qualquer hospedagem): arte do certificado como imagem de fundo (JPG, PNG ou PDF
+ * convertido no navegador) + caixas de texto com campos {CAMPO}. O PDF é gerado em PHP puro (includes/pdf.php),
+ * sem programas externos.
  * 4. O PDF é salvo em CERTIFICADOS_PATH/<curso>/<turma>/ e já fica vinculado ao aluno.
  * 5. O certificado pode ser enviado por e-mail (anexo + link do portal), individualmente ou por turma.
  */
 declare(strict_types=1);
 
-const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
 /** Dados do aluno disponíveis para os campos do modelo. */
 const EMISSAO_DADOS = [
@@ -84,24 +81,6 @@ function chave_campo(string $nome): string
 /* Configuração e ambiente                                             */
 /* ================================================================== */
 
-/** Caminho do LibreOffice (soffice): .env ou locais comuns no Windows/Linux/macOS. */
-function libreoffice_caminho(): ?string
-{
-    $candidatos = array_filter([
-        (string) config('emissao.libreoffice'),
-        'C:\\Program Files\\LibreOffice\\program\\soffice.exe',
-        'C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe',
-        '/usr/bin/soffice', '/usr/bin/libreoffice', '/usr/local/bin/soffice', '/snap/bin/libreoffice',
-        '/Applications/LibreOffice.app/Contents/MacOS/soffice',
-    ]);
-    foreach ($candidatos as $c) {
-        if (@is_file($c)) {
-            return $c;
-        }
-    }
-    return null;
-}
-
 function emissao_pasta_temp(): string
 {
     $base = (string) config('emissao.temp');
@@ -126,125 +105,18 @@ function modelos_pasta(): string
 /** Diagnóstico exibido no painel. */
 function emissao_diagnostico(): array
 {
-    $soffice = libreoffice_caminho();
     return [
-        'libreoffice' => $soffice,
-        'zip'         => class_exists(ZipArchive::class),
-        'dom'         => class_exists(DOMDocument::class),
         'pasta'       => certificados_repositorio()->disponivel(),
         'gd'          => function_exists('imagecreatefromstring'),
         // Modelo visual: só precisa de zlib + mbstring/iconv (presentes em qualquer hospedagem PHP)
         'visual'      => function_exists('gzcompress') && function_exists('mb_convert_encoding'),
-        // Modelo do Word: precisa do LibreOffice e de proc_open liberado
-        'docx'        => $soffice !== null && class_exists(ZipArchive::class) && class_exists(DOMDocument::class) && function_exists('proc_open'),
         'pronto'      => function_exists('gzcompress') && function_exists('mb_convert_encoding'),
     ];
 }
 
 /* ================================================================== */
-/* Modelo .docx: campos e preenchimento                                */
+/* Campos do modelo                                                    */
 /* ================================================================== */
-
-/** Lê as partes de texto do .docx (corpo, cabeçalhos, rodapés, notas). */
-function docx_partes(ZipArchive $zip): array
-{
-    $partes = [];
-    for ($i = 0; $i < $zip->numFiles; $i++) {
-        $n = (string) $zip->getNameIndex($i);
-        if (preg_match('#^word/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$#', $n)) {
-            $partes[] = $n;
-        }
-    }
-    return $partes;
-}
-
-function docx_abrir(string $caminho): ZipArchive
-{
-    if (!class_exists(ZipArchive::class)) {
-        throw new EmissaoException('A extensão zip do PHP não está habilitada (php.ini: extension=zip).');
-    }
-    $zip = new ZipArchive();
-    if ($zip->open($caminho) !== true || $zip->locateName('word/document.xml') === false) {
-        throw new EmissaoException('O arquivo não é um documento do Word (.docx) válido.');
-    }
-    return $zip;
-}
-
-function dom_carregar(string $xml): DOMDocument
-{
-    $dom = new DOMDocument();
-    $dom->preserveWhiteSpace = true;
-    if (!@$dom->loadXML($xml, LIBXML_NONET | LIBXML_PARSEHUGE)) {
-        throw new EmissaoException('Não foi possível ler o conteúdo do modelo (XML inválido).');
-    }
-    return $dom;
-}
-
-/** Interpreta a instrução de um campo: [nome, switches] ou null se não for MERGEFIELD. */
-function campo_instrucao(string $instr): ?array
-{
-    if (!preg_match('/^\s*MERGEFIELD\s+(?:"([^"]+)"|(\S+))(.*)$/isu', trim($instr), $m)) {
-        return null;
-    }
-    return [trim($m[1] !== '' ? $m[1] : $m[2]), trim($m[3] ?? '')];
-}
-
-/** Aplica os formatos do Word: \* Upper, \* Lower, \* Caps, \* FirstCap, \b "antes", \f "depois". */
-function campo_formatar(string $valor, string $switches): string
-{
-    if ($valor === '') {
-        return '';
-    }
-    if (preg_match('/\\\\\*\s*(Upper|Lower|Caps|FirstCap)\b/i', $switches, $m)) {
-        $valor = match (strtolower($m[1])) {
-            'upper' => mb_strtoupper($valor),
-            'lower' => mb_strtolower($valor),
-            'caps' => mb_convert_case($valor, MB_CASE_TITLE),
-            default => mb_strtoupper(mb_substr($valor, 0, 1)) . mb_substr($valor, 1),
-        };
-    }
-    if (preg_match('/\\\\b\s*"([^"]*)"/', $switches, $m)) {
-        $valor = $m[1] . $valor;
-    }
-    if (preg_match('/\\\\f\s*"([^"]*)"/', $switches, $m)) {
-        $valor .= $m[1];
-    }
-    return $valor;
-}
-
-/** Lista os campos do modelo (mala direta «CAMPO» e {{campo}}), na ordem em que aparecem. */
-function modelo_detectar_campos(string $docx): array
-{
-    $zip = docx_abrir($docx);
-    $campos = [];
-    foreach (docx_partes($zip) as $parte) {
-        $xml = (string) $zip->getFromName($parte);
-        $dom = dom_carregar($xml);
-        $xp = new DOMXPath($dom);
-        $xp->registerNamespace('w', W_NS);
-        $instr = '';
-        foreach ($xp->query('//w:instrText | //w:fldChar | //w:fldSimple') as $n) {
-            if ($n->localName === 'fldSimple') {
-                if ($c = campo_instrucao((string) $n->getAttributeNS(W_NS, 'instr'))) {
-                    $campos[chave_campo($c[0])] ??= $c[0];
-                }
-            } elseif ($n->localName === 'instrText') {
-                $instr .= $n->textContent;
-            } elseif ($n->getAttributeNS(W_NS, 'fldCharType') === 'begin') {
-                $instr = '';
-            } elseif ($n->getAttributeNS(W_NS, 'fldCharType') === 'separate' && ($c = campo_instrucao($instr))) {
-                $campos[chave_campo($c[0])] ??= $c[0];
-            }
-        }
-        // Marcadores simples digitados no texto: {{campo}}
-        preg_match_all('/\{\{\s*([^{}<>]{1,60}?)\s*\}\}/u', strip_tags(str_replace('</w:p>', "\n", $xml)), $m);
-        foreach ($m[1] as $c) {
-            $campos[chave_campo($c)] ??= $c;
-        }
-    }
-    $zip->close();
-    return array_values($campos);
-}
 
 /** Mapeamento sugerido: campo conhecido -> dado do aluno; desconhecido -> coluna da planilha com o mesmo nome. */
 function modelo_mapeamento_sugerido(array $campos): array
@@ -256,161 +128,6 @@ function modelo_mapeamento_sugerido(array $campos): array
         $map[$k] = $dado !== null ? ['tipo' => 'dado', 'valor' => $dado] : ['tipo' => 'extra', 'valor' => $c];
     }
     return $map;
-}
-
-/** Preenche um .docx e salva em $destino. $valor(campo) devolve o texto do campo. */
-function docx_preencher(string $modelo, string $destino, callable $valor): void
-{
-    if (!@copy($modelo, $destino)) {
-        throw new EmissaoException('Não foi possível copiar o modelo para a pasta temporária.');
-    }
-    $zip = docx_abrir($destino);
-    foreach (docx_partes($zip) as $parte) {
-        $zip->addFromString($parte, docx_processar_xml((string) $zip->getFromName($parte), $valor));
-    }
-    // Remove a ligação com a fonte de dados da mala direta (evita perguntas ao abrir/converter).
-    $settings = $zip->getFromName('word/settings.xml');
-    if ($settings !== false && str_contains($settings, 'mailMerge')) {
-        $zip->addFromString('word/settings.xml', (string) preg_replace('#<w:mailMerge>.*?</w:mailMerge>#s', '', $settings));
-    }
-    if (!$zip->close()) {
-        throw new EmissaoException('Não foi possível gravar o documento preenchido.');
-    }
-}
-
-function docx_processar_xml(string $xml, callable $valor): string
-{
-    $dom = dom_carregar($xml);
-    $xp = new DOMXPath($dom);
-    $xp->registerNamespace('w', W_NS);
-
-    // Campos simples <w:fldSimple w:instr=" MERGEFIELD X ">
-    foreach (iterator_to_array($xp->query('//w:fldSimple')) as $fs) {
-        $c = campo_instrucao((string) $fs->getAttributeNS(W_NS, 'instr'));
-        if ($c === null) {
-            continue;
-        }
-        $modeloRun = $xp->query('.//w:r', $fs)->item(0);
-        $novo = docx_run($dom, $modeloRun, campo_formatar((string) $valor($c[0]), $c[1]));
-        $fs->parentNode->replaceChild($novo, $fs);
-    }
-
-    // Campos completos (begin / instrText / separate / resultado / end), parágrafo por parágrafo.
-    foreach (iterator_to_array($xp->query('//w:p')) as $p) {
-        $runs = [];
-        foreach ($xp->query('.//w:r', $p) as $r) {
-            $anc = $r->parentNode;
-            while ($anc && !($anc->localName === 'p' && $anc->namespaceURI === W_NS)) {
-                $anc = $anc->parentNode;
-            }
-            if ($anc === $p) {
-                $runs[] = $r;
-            }
-        }
-        $nivel = 0;
-        $campo = null;
-        foreach ($runs as $r) {
-            $fc = $xp->query('./w:fldChar', $r)->item(0);
-            $tipo = $fc ? $fc->getAttributeNS(W_NS, 'fldCharType') : '';
-            if ($tipo === 'begin') {
-                $nivel++;
-                if ($nivel === 1) {
-                    $campo = ['runs' => [$r], 'instr' => '', 'fase' => 'instr', 'resultado' => [], 'instrRun' => null];
-                    continue;
-                }
-            }
-            if ($nivel < 1 || $campo === null) {
-                continue;
-            }
-            $campo['runs'][] = $r;
-            if ($nivel === 1 && $campo['fase'] === 'instr') {
-                foreach ($xp->query('./w:instrText', $r) as $it) {
-                    $campo['instr'] .= $it->textContent;
-                    $campo['instrRun'] ??= $r;
-                }
-            }
-            if ($tipo === 'separate' && $nivel === 1) {
-                $campo['fase'] = 'resultado';
-            } elseif ($nivel === 1 && $campo['fase'] === 'resultado' && $xp->query('./w:t', $r)->length) {
-                $campo['resultado'][] = $r;
-            }
-            if ($tipo === 'end') {
-                $nivel--;
-                if ($nivel === 0) {
-                    $c = campo_instrucao($campo['instr']);
-                    if ($c !== null) {
-                        $modeloRun = $campo['resultado'][0] ?? $campo['instrRun'];
-                        $novo = docx_run($dom, $modeloRun, campo_formatar((string) $valor($c[0]), $c[1]));
-                        $primeiro = $campo['runs'][0];
-                        $primeiro->parentNode->insertBefore($novo, $primeiro);
-                        foreach ($campo['runs'] as $velho) {
-                            $velho->parentNode?->removeChild($velho);
-                        }
-                    }
-                    $campo = null;
-                }
-            }
-        }
-    }
-
-    // Marcadores {{campo}} digitados no texto (podem estar divididos em vários trechos).
-    foreach (iterator_to_array($xp->query('//w:p')) as $p) {
-        $textos = [];
-        foreach ($xp->query('.//w:t', $p) as $t) {
-            $anc = $t->parentNode;
-            while ($anc && !($anc->localName === 'p' && $anc->namespaceURI === W_NS)) {
-                $anc = $anc->parentNode;
-            }
-            if ($anc === $p) {
-                $textos[] = $t;
-            }
-        }
-        $completo = implode('', array_map(static fn ($t) => $t->textContent, $textos));
-        if (!str_contains($completo, '{{')) {
-            continue;
-        }
-        $novo = (string) preg_replace_callback('/\{\{\s*([^{}]{1,60}?)\s*\}\}/u', static fn ($m) => (string) $valor($m[1]), $completo);
-        if ($novo === $completo) {
-            continue;
-        }
-        $textos[0]->nodeValue = '';
-        $textos[0]->appendChild($dom->createTextNode($novo));
-        $textos[0]->setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
-        for ($i = 1, $n = count($textos); $i < $n; $i++) {
-            $textos[$i]->nodeValue = '';
-        }
-    }
-
-    return (string) $dom->saveXML();
-}
-
-/** Cria um trecho de texto (w:r) com a formatação do trecho de referência. */
-function docx_run(DOMDocument $dom, ?DOMNode $referencia, string $texto): DOMElement
-{
-    $r = $dom->createElementNS(W_NS, 'w:r');
-    if ($referencia) {
-        $rpr = null;
-        foreach ($referencia->childNodes as $ch) {
-            if ($ch->localName === 'rPr') {
-                $rpr = $ch;
-                break;
-            }
-        }
-        if ($rpr) {
-            $r->appendChild($rpr->cloneNode(true));
-        }
-    }
-    $linhas = preg_split("/\r\n|\r|\n/", $texto) ?: [''];
-    foreach ($linhas as $i => $linha) {
-        if ($i > 0) {
-            $r->appendChild($dom->createElementNS(W_NS, 'w:br'));
-        }
-        $t = $dom->createElementNS(W_NS, 'w:t');
-        $t->setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
-        $t->appendChild($dom->createTextNode($linha));
-        $r->appendChild($t);
-    }
-    return $r;
 }
 
 /* ================================================================== */
@@ -511,12 +228,13 @@ function emissao_valor(string $campo, array $mapeamento, array $dados, array $ex
 
 function modelos_listar(): array
 {
-    return db()->query('SELECT * FROM modelos_certificado ORDER BY padrao DESC, nome')->fetchAll();
+    // Somente modelos visuais: o formato Word (.docx) foi retirado do sistema.
+    return db()->query("SELECT * FROM modelos_certificado WHERE tipo = 'visual' ORDER BY padrao DESC, nome")->fetchAll();
 }
 
 function modelo_buscar(int $id): ?array
 {
-    $st = db()->prepare('SELECT * FROM modelos_certificado WHERE id = ?');
+    $st = db()->prepare("SELECT * FROM modelos_certificado WHERE id = ? AND tipo = 'visual'");
     $st->execute([$id]);
     return $st->fetch() ?: null;
 }
@@ -524,7 +242,9 @@ function modelo_buscar(int $id): ?array
 function modelo_layout(array $modelo): array
 {
     $l = json_decode((string) ($modelo['layout'] ?? ''), true);
-    return is_array($l) ? layout_normalizar($l, modelo_fundos($modelo), modelo_imagens($modelo)) : layout_novo();
+    $layout = is_array($l) ? layout_normalizar($l, modelo_fundos($modelo), modelo_imagens($modelo)) : layout_novo();
+    // Modelos anteriores à validação recebem o selo (código + QR Code) na posição padrão; o editor permite mover.
+    return validacao_layout_com_selo($layout);
 }
 
 /** Imagens de fundo que pertencem ao modelo (nome = prefixo do modelo + sufixo aleatório). */
@@ -591,22 +311,14 @@ function modelo_visual_pdf(array $modelo, callable $valor, string $titulo, array
     $imagem = static function () use ($assinatura): ?string {
         return preg_match('/^curso-[a-f0-9]{16}\.png$/', $assinatura) ? modelos_pasta() . DIRECTORY_SEPARATOR . $assinatura : null;
     };
-    return layout_gerar_pdf(modelo_layout($modelo), modelos_pasta(), $valor, $titulo, $imagem);
+    $selo = isset($dados['_selo']) && is_array($dados['_selo']) ? $dados['_selo'] : null;
+    return layout_gerar_pdf(modelo_layout($modelo), modelos_pasta(), $valor, $titulo, $imagem, $selo);
 }
 
-function modelo_caminho(array $modelo): string
+/** Selo de exemplo para prévias (código fictício, que não valida nenhum certificado). */
+function validacao_selo_exemplo(): array
 {
-    if (($modelo['tipo'] ?? 'docx') !== 'docx') {
-        throw new EmissaoException('Este modelo não é um arquivo do Word.');
-    }
-    if (!preg_match('/^[a-f0-9]{32}\.docx$/', (string) $modelo['arquivo'])) {
-        throw new EmissaoException('Arquivo do modelo inválido.');
-    }
-    $p = modelos_pasta() . DIRECTORY_SEPARATOR . $modelo['arquivo'];
-    if (!is_file($p)) {
-        throw new EmissaoException('O arquivo do modelo "' . $modelo['nome'] . '" não foi encontrado na pasta de modelos.');
-    }
-    return $p;
+    return validacao_selo(validacao_prefixo() . '-' . date('Y') . '-000000000000');
 }
 
 /** Modelo para um curso: o associado ao código do curso, senão o padrão. */
@@ -627,41 +339,6 @@ function modelo_para_curso(string $curso, array $modelos): ?array
     return count($modelos) === 1 ? $modelos[0] : null;
 }
 
-/** Valida e grava um novo modelo enviado pelo painel. */
-function modelo_salvar_upload(array $arq, string $nome, string $cursos, bool $padrao): int
-{
-    if (($arq['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($arq['tmp_name'])) {
-        throw new ValidacaoException(['modelo' => 'Selecione o arquivo .docx do modelo.']);
-    }
-    if (strtolower(pathinfo((string) $arq['name'], PATHINFO_EXTENSION)) !== 'docx') {
-        throw new ValidacaoException(['modelo' => 'Envie o modelo no formato Word (.docx). Arquivos .doc antigos: abra no Word e salve como .docx.']);
-    }
-    if ((int) $arq['size'] > 15 * 1024 * 1024) {
-        throw new ValidacaoException(['modelo' => 'O modelo deve ter até 15 MB.']);
-    }
-    try {
-        $campos = modelo_detectar_campos($arq['tmp_name']);
-    } catch (EmissaoException $e) {
-        throw new ValidacaoException(['modelo' => $e->getMessage()]);
-    }
-    if (!$campos) {
-        throw new ValidacaoException(['modelo' => 'Nenhum campo encontrado. Use campos de mala direta do Word («NOME») ou marcadores como {{nome}}.']);
-    }
-    $arquivo = bin2hex(random_bytes(16)) . '.docx';
-    if (!move_uploaded_file($arq['tmp_name'], modelos_pasta() . DIRECTORY_SEPARATOR . $arquivo)) {
-        throw new EmissaoException('Não foi possível gravar o modelo na pasta de modelos.');
-    }
-    $pdo = db();
-    if ($padrao) {
-        $pdo->exec('UPDATE modelos_certificado SET padrao = 0');
-    }
-    $pdo->prepare('INSERT INTO modelos_certificado (nome, arquivo, nome_original, campos, mapeamento, cursos, padrao) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        ->execute([mb_substr(trim($nome) ?: pathinfo((string) $arq['name'], PATHINFO_FILENAME), 0, 150), $arquivo,
-            mb_substr(basename((string) $arq['name']), 0, 255), json_encode($campos, JSON_UNESCAPED_UNICODE),
-            json_encode(modelo_mapeamento_sugerido($campos), JSON_UNESCAPED_UNICODE), cursos_limpar($cursos), $padrao ? 1 : 0]);
-    return (int) $pdo->lastInsertId();
-}
-
 function cursos_limpar(string $cursos): ?string
 {
     $lista = array_unique(array_filter(array_map(static fn ($c) => mb_substr(trim($c), 0, 50), preg_split('/[,;\n]+/', $cursos) ?: [])));
@@ -669,71 +346,8 @@ function cursos_limpar(string $cursos): ?string
 }
 
 /* ================================================================== */
-/* Conversão em PDF (LibreOffice) e geração                            */
+/* Geração dos PDFs                                                    */
 /* ================================================================== */
-
-/**
- * Converte vários .docx em PDF com uma única execução do LibreOffice.
- * @return array<string,string> docx => pdf gerado
- */
-function converter_pdf(array $docxs, string $saida): array
-{
-    $soffice = libreoffice_caminho();
-    if ($soffice === null) {
-        throw new EmissaoException('LibreOffice não encontrado. Instale-o (gratuito) ou informe LIBREOFFICE_PATH no .env.');
-    }
-    $perfil = emissao_pasta_temp() . DIRECTORY_SEPARATOR . 'perfil-libreoffice';
-    @mkdir($perfil, 0750, true);
-    $perfilUrl = 'file:///' . ltrim(str_replace('\\', '/', (string) realpath($perfil)), '/');
-
-    // Uma conversão por vez: o LibreOffice não aceita dois processos no mesmo perfil.
-    $pdo = db();
-    if ((int) $pdo->query("SELECT GET_LOCK('portal_sesi_libreoffice', 180)")->fetchColumn() !== 1) {
-        throw new EmissaoException('O conversor de PDF está ocupado. Tente novamente em instantes.');
-    }
-    try {
-        $cmd = [$soffice, '--headless', '--norestore', '--nolockcheck', '--nodefault', '--nofirststartwizard',
-            '-env:UserInstallation=' . $perfilUrl, '--convert-to', 'pdf:writer_pdf_Export', '--outdir', $saida, ...$docxs];
-        $proc = proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $saida, null, ['bypass_shell' => true]);
-        if (!is_resource($proc)) {
-            throw new EmissaoException('Não foi possível iniciar o LibreOffice.');
-        }
-        fclose($pipes[0]);
-        stream_set_blocking($pipes[1], false);
-        stream_set_blocking($pipes[2], false);
-        $limite = time() + 60 + 6 * count($docxs);
-        $log = '';
-        while (true) {
-            $log .= (string) stream_get_contents($pipes[1]) . (string) stream_get_contents($pipes[2]);
-            $st = proc_get_status($proc);
-            if (!$st['running']) {
-                break;
-            }
-            if (time() > $limite) {
-                proc_terminate($proc);
-                throw new EmissaoException('O LibreOffice demorou demais para converter os certificados.');
-            }
-            usleep(100000);
-        }
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        proc_close($proc);
-    } finally {
-        $pdo->query("SELECT RELEASE_LOCK('portal_sesi_libreoffice')");
-    }
-
-    $ok = [];
-    foreach ($docxs as $d) {
-        $pdf = $saida . DIRECTORY_SEPARATOR . pathinfo($d, PATHINFO_FILENAME) . '.pdf';
-        if (is_file($pdf) && str_starts_with((string) file_get_contents($pdf, false, null, 0, 5), '%PDF-')) {
-            $ok[$d] = $pdf;
-        }
-    }
-    if (!$ok) {
-        registrar_log('erro', 'LibreOffice não gerou PDFs. Saída: ' . mb_substr(trim($log), 0, 500));
-    }
-    return $ok;
-}
 
 function nome_pasta_segura(string $nome, string $padrao): string
 {
@@ -808,83 +422,53 @@ function gerar_certificados(array $ids, ?int $modeloId = null, bool $somenteSemP
         throw new EmissaoException('A pasta de certificados (CERTIFICADOS_PATH) não está acessível.');
     }
 
-    $temp = emissao_pasta_temp() . DIRECTORY_SEPARATOR . 'lote-' . bin2hex(random_bytes(6));
-    @mkdir($temp, 0750, true);
-    $fila = [];
-    try {
-        foreach ($ids as $id) {
-            $id = (int) $id;
-            $c = $alunos[$id] ?? null;
-            if (!$c) {
-                $res[$id] = ['status' => 'erro', 'mensagem' => 'Cadastro não encontrado'];
-                continue;
-            }
-            if ($c['status'] !== 'ativo') {
-                $res[$id] = ['status' => 'ignorado', 'mensagem' => 'Cadastro inativo'];
-                continue;
-            }
-            if ($somenteSemPdf && $c['arquivo_caminho']) {
-                $res[$id] = ['status' => 'ignorado', 'mensagem' => 'Já possui PDF'];
-                continue;
-            }
-            $modelo = $modeloId ? null : modelo_para_curso((string) $c['curso'], $modelos);
-            if ($modeloId) {
-                foreach ($modelos as $m) {
-                    if ((int) $m['id'] === $modeloId) {
-                        $modelo = $m;
-                    }
-                }
-            }
-            if (!$modelo) {
-                $res[$id] = ['status' => 'erro', 'mensagem' => 'Nenhum modelo para o curso ' . $c['curso'] . ' (defina um modelo padrão)'];
-                continue;
-            }
-            try {
-                $mapa = json_decode((string) $modelo['mapeamento'], true) ?: [];
-                $dados = emissao_dados($c);
-                $extras = certificado_extras($c);
-                if (($modelo['tipo'] ?? 'docx') === 'visual') {
-                    // Modelo visual: PDF gerado na hora, em PHP puro.
-                    $pdf = modelo_visual_pdf($modelo, static fn (string $campo) => emissao_valor($campo, $mapa, $dados, $extras), 'Certificado - ' . $c['nome'], $dados);
-                    $res[$id] = ['status' => 'ok', 'mensagem' => emissao_gravar_pdf($raiz, $c, (int) $modelo['id'], null, $pdf)];
-                    continue;
-                }
-                $docx = $temp . DIRECTORY_SEPARATOR . 'cert-' . $id . '.docx';
-                docx_preencher(modelo_caminho($modelo), $docx, static fn (string $campo) => emissao_valor($campo, $mapa, $dados, $extras));
-                $fila[$docx] = ['id' => $id, 'aluno' => $c, 'modelo' => (int) $modelo['id']];
-            } catch (Throwable $e) {
-                $res[$id] = ['status' => 'erro', 'mensagem' => mb_substr($e->getMessage(), 0, 300)];
-            }
+    foreach ($ids as $id) {
+        $id = (int) $id;
+        $c = $alunos[$id] ?? null;
+        if (!$c) {
+            $res[$id] = ['status' => 'erro', 'mensagem' => 'Cadastro não encontrado'];
+            continue;
         }
-
-        foreach (array_chunk(array_keys($fila), max(1, (int) config('emissao.lote')), false) as $lote) {
-            try {
-                $pdfs = converter_pdf($lote, $temp);
-            } catch (EmissaoException $e) {
-                foreach ($lote as $d) {
-                    $res[$fila[$d]['id']] = ['status' => 'erro', 'mensagem' => $e->getMessage()];
-                }
-                continue;
-            }
-            foreach ($lote as $d) {
-                $item = $fila[$d];
-                $id = $item['id'];
-                if (!isset($pdfs[$d])) {
-                    $res[$id] = ['status' => 'erro', 'mensagem' => 'O LibreOffice não conseguiu converter este certificado'];
-                    continue;
-                }
-                try {
-                    $res[$id] = ['status' => 'ok', 'mensagem' => emissao_gravar_pdf($raiz, $item['aluno'], $item['modelo'], $pdfs[$d])];
-                } catch (EmissaoException $e) {
-                    $res[$id] = ['status' => 'erro', 'mensagem' => $e->getMessage()];
+        if ($c['status'] !== 'ativo') {
+            $res[$id] = ['status' => 'ignorado', 'mensagem' => 'Cadastro inativo'];
+            continue;
+        }
+        if ($somenteSemPdf && $c['arquivo_caminho']) {
+            $res[$id] = ['status' => 'ignorado', 'mensagem' => 'Já possui PDF'];
+            continue;
+        }
+        if (($c['status_validacao'] ?? 'valido') === 'cancelado') {
+            $res[$id] = ['status' => 'ignorado', 'mensagem' => 'Certificado cancelado (reative em Validação para emitir de novo)'];
+            continue;
+        }
+        $modelo = $modeloId ? null : modelo_para_curso((string) $c['curso'], $modelos);
+        if ($modeloId) {
+            foreach ($modelos as $m) {
+                if ((int) $m['id'] === $modeloId) {
+                    $modelo = $m;
                 }
             }
         }
-    } finally {
-        foreach (glob($temp . DIRECTORY_SEPARATOR . '*') ?: [] as $f) {
-            @unlink($f);
+        if (!$modelo) {
+            $res[$id] = ['status' => 'erro', 'mensagem' => 'Nenhum modelo para o curso ' . $c['curso'] . ' (defina um modelo padrão)'];
+            continue;
         }
-        @rmdir($temp);
+        try {
+            $mapa = json_decode((string) $modelo['mapeamento'], true) ?: [];
+            $dados = emissao_dados($c);
+            $extras = certificado_extras($c);
+            // Validação: código único e permanente (o mesmo em toda nova geração) + QR Code no PDF
+            $comSelo = (bool) validacao_config('ativa');
+            if ($comSelo) {
+                $dados['_selo'] = validacao_selo(validacao_garantir_codigo($id));
+            }
+            $pdf = modelo_visual_pdf($modelo, static fn (string $campo) => emissao_valor($campo, $mapa, $dados, $extras), 'Certificado - ' . $c['nome'], $dados);
+            $res[$id] = ['status' => 'ok', 'mensagem' => emissao_gravar_pdf($raiz, $c, (int) $modelo['id'], null, $pdf)];
+            // SHA-256 do arquivo final, para conferir a integridade na validação
+            validacao_registrar_pdf($id, $pdf, $comSelo);
+        } catch (Throwable $e) {
+            $res[$id] = ['status' => 'erro', 'mensagem' => mb_substr($e->getMessage(), 0, 300)];
+        }
     }
     return $res;
 }
@@ -940,6 +524,49 @@ function modelo_criar_visual(array $imagens, string $nome, string $cursos, bool 
     $paginas[0]['elementos'] = $layout['paginas'][0]['elementos'];
     $layout['paginas'] = $paginas;
     return modelo_inserir_visual($nome !== '' ? $nome : 'Modelo visual', $prefixo, $layout, $cursos, $padrao, 'Imagem enviada pelo painel');
+}
+
+/**
+ * Modelos base para download: a arte SESI sem textos (PDF de 2 páginas e cada página em JPG) e um exemplo preenchido.
+ * @return array{0:string,1:string,2:string} [nome do arquivo, content-type, conteúdo]
+ */
+function modelo_base_arquivo(string $qual): array
+{
+    $dir = BASE_PATH . '/modelos_exemplo/sesi-sst-2026';
+    $layout = json_decode((string) @file_get_contents($dir . '/layout.json'), true);
+    if (!is_array($layout)) {
+        throw new EmissaoException('Arquivos do modelo SESI não encontrados em modelos_exemplo/sesi-sst-2026.');
+    }
+    switch ($qual) {
+        case 'pagina-1':
+        case 'pagina-2':
+            $f = $layout['paginas'][$qual === 'pagina-1' ? 0 : 1]['fundo'] ?? '';
+            $c = @file_get_contents($dir . '/' . basename((string) $f));
+            if ($c === false) {
+                throw new EmissaoException('Imagem do modelo base não encontrada.');
+            }
+            return ['Modelo base SESI - ' . ($qual === 'pagina-1' ? 'pagina 1' : 'pagina 2') . '.jpg', 'image/jpeg', $c];
+        case 'arte-pdf':
+            foreach ($layout['paginas'] as $i => $p) {
+                $layout['paginas'][$i]['elementos'] = [];
+                unset($layout['paginas'][$i]['exigir']);
+            }
+            return ['Modelo base SESI - arte sem textos.pdf', 'application/pdf', layout_gerar_pdf($layout, $dir, static fn () => '', 'Modelo base SESI')];
+        case 'exemplo':
+            $campos = layout_campos($layout);
+            $mapa = modelo_mapeamento_sugerido($campos);
+            foreach (SESI_RESPONSAVEL_PADRAO as $campo => $valor) {
+                $mapa[chave_campo($campo)] = ['tipo' => 'fixo', 'valor' => $valor];
+            }
+            $aluno = aluno_exemplo();
+            $dados = emissao_dados($aluno);
+            $extras = certificado_extras($aluno);
+            $assinatura = BASE_PATH . '/public/assets/img/assinatura-exemplo.png';
+            return ['Modelo base SESI - exemplo preenchido.pdf', 'application/pdf', layout_gerar_pdf(validacao_layout_com_selo($layout), $dir,
+                static fn (string $c) => emissao_valor($c, $mapa, $dados, $extras), 'Exemplo de certificado SESI', static fn () => is_file($assinatura) ? $assinatura : null,
+                validacao_config('ativa') ? validacao_selo_exemplo() : null)];
+    }
+    throw new EmissaoException('Modelo base não encontrado.');
 }
 
 /** Instala o modelo SESI SST 2026 pronto (arte + campos já posicionados), da pasta modelos_exemplo/. */
@@ -1000,11 +627,27 @@ function modelo_responsavel_padrao(array $modelo): void
         throw new EmissaoException('Assinatura padrão não encontrada em modelos_exemplo/sesi-sst-2026.');
     }
     $layout = modelo_layout($modelo);
-    // Já existe uma assinatura do responsável na página 1? Substitui pela padrão, no mesmo lugar.
+    // Imagens que já estão sobre a linha do responsável técnico (ou marcadas como dele) são trocadas pela padrão.
+    $resp = null;
+    foreach ($layout['paginas'][0]['elementos'] as $e) {
+        if (($e['tipo'] ?? 'texto') === 'texto' && preg_match('/respons/iu', texto_normalizar((string) $e['texto']))) {
+            $resp = $e;
+            break;
+        }
+    }
     foreach ($layout['paginas'][0]['elementos'] as $i => $e) {
-        if (($e['tipo'] ?? '') === 'imagem' && $e['arquivo'] !== IMAGEM_ASSINATURA_INSTRUTOR && preg_match('/respons/iu', texto_normalizar((string) ($e['rotulo'] ?? '')))) {
+        if (($e['tipo'] ?? '') !== 'imagem' || ($e['arquivo'] === IMAGEM_ASSINATURA_INSTRUTOR || $e['arquivo'] === IMAGEM_SELO_VALIDACAO)) {
+            continue;
+        }
+        $marcada = (bool) preg_match('/respons/iu', texto_normalizar((string) ($e['rotulo'] ?? '')));
+        $sobreLinha = $resp && $e['x'] < $resp['x'] + $resp['l'] && $e['x'] + $e['l'] > $resp['x']
+            && $e['y'] + $e['a'] >= $resp['y'] - 30 && $e['y'] + $e['a'] <= $resp['y'] + 8;
+        if ($marcada || $sobreLinha) {
             unset($layout['paginas'][0]['elementos'][$i]);
         }
+    }
+    if ($resp) {
+        $img['x'] = round($resp['x'] + ($resp['l'] - $img['l']) / 2, 2);
     }
     $img['arquivo'] = modelo_copiar_imagem_sesi(substr((string) $modelo['arquivo'], 0, 32), SESI_ASSINATURA_RESPONSAVEL);
     array_unshift($layout['paginas'][0]['elementos'], $img);
@@ -1013,11 +656,22 @@ function modelo_responsavel_padrao(array $modelo): void
     modelo_mapa_responsavel_padrao((int) $modelo['id']);
 }
 
+/** O modelo já recebeu a assinatura e os dados padrão do responsável técnico? */
+function modelo_tem_responsavel_padrao(array $modelo): bool
+{
+    $mapa = json_decode((string) $modelo['mapeamento'], true) ?: [];
+    $m = $mapa[chave_campo('RESPONSÁVEL_TÉCNICO')] ?? null;
+    if ($m === null) {
+        return true; // modelo sem o campo do responsável: nada a oferecer
+    }
+    return ($m['tipo'] ?? '') === 'fixo' && trim((string) ($m['valor'] ?? '')) !== '';
+}
+
 /** O modelo ainda não tem nenhuma assinatura/imagem na página 1? */
 function modelo_sem_assinatura_responsavel(array $modelo): bool
 {
     foreach (modelo_layout($modelo)['paginas'][0]['elementos'] ?? [] as $e) {
-        if (($e['tipo'] ?? '') === 'imagem' && $e['arquivo'] !== IMAGEM_ASSINATURA_INSTRUTOR) {
+        if (($e['tipo'] ?? '') === 'imagem' && $e['arquivo'] !== IMAGEM_ASSINATURA_INSTRUTOR && $e['arquivo'] !== IMAGEM_SELO_VALIDACAO) {
             return false;
         }
     }
@@ -1041,7 +695,7 @@ function modelo_instalar_sesi(): int
             $layout['paginas'][$i]['fundo'] = $novo;
         }
         foreach ($p['elementos'] as $j => $e) {
-            if (($e['tipo'] ?? '') === 'imagem' && $e['arquivo'] !== IMAGEM_ASSINATURA_INSTRUTOR) {
+            if (($e['tipo'] ?? '') === 'imagem' && $e['arquivo'] !== IMAGEM_ASSINATURA_INSTRUTOR && $e['arquivo'] !== IMAGEM_SELO_VALIDACAO) {
                 $layout['paginas'][$i]['elementos'][$j]['arquivo'] = modelo_copiar_imagem_sesi($prefixo, (string) $e['arquivo']);
             }
         }
@@ -1150,12 +804,8 @@ function modelo_excluir(array $modelo): void
     $pdo = db();
     $pdo->prepare('UPDATE certificados SET modelo_id = NULL WHERE modelo_id = ?')->execute([$modelo['id']]);
     $pdo->prepare('DELETE FROM modelos_certificado WHERE id = ?')->execute([$modelo['id']]);
-    if (($modelo['tipo'] ?? 'docx') === 'visual') {
-        foreach (array_merge(modelo_fundos($modelo), modelo_imagens($modelo)) as $f) {
-            @unlink(modelos_pasta() . DIRECTORY_SEPARATOR . $f);
-        }
-    } elseif (preg_match('/^[a-f0-9]{32}\.docx$/', (string) $modelo['arquivo'])) {
-        @unlink(modelos_pasta() . DIRECTORY_SEPARATOR . $modelo['arquivo']);
+    foreach (array_merge(modelo_fundos($modelo), modelo_imagens($modelo)) as $f) {
+        @unlink(modelos_pasta() . DIRECTORY_SEPARATOR . $f);
     }
 }
 
@@ -1183,25 +833,13 @@ function modelo_previa(array $modelo, ?array $aluno = null, ?array $mapeamento =
     $mapa = $mapeamento ?? (json_decode((string) $modelo['mapeamento'], true) ?: []);
     $dados = emissao_dados($aluno);
     $extras = certificado_extras($aluno);
-    if (($modelo['tipo'] ?? 'docx') === 'visual') {
-        return modelo_visual_pdf($modelo, static fn (string $campo) => emissao_valor($campo, $mapa, $dados, $extras), 'Prévia do certificado', $dados);
+    if (($modelo['tipo'] ?? '') !== 'visual') {
+        throw new EmissaoException('Modelos do Word não são mais usados. Crie um modelo visual (imagem ou PDF da arte).');
     }
-    $temp = emissao_pasta_temp() . DIRECTORY_SEPARATOR . 'previa-' . bin2hex(random_bytes(6));
-    @mkdir($temp, 0750, true);
-    try {
-        $docx = $temp . DIRECTORY_SEPARATOR . 'previa.docx';
-        docx_preencher(modelo_caminho($modelo), $docx, static fn (string $campo) => emissao_valor($campo, $mapa, $dados, $extras));
-        $pdfs = converter_pdf([$docx], $temp);
-        if (!isset($pdfs[$docx])) {
-            throw new EmissaoException('O LibreOffice não conseguiu gerar a prévia. Verifique se o modelo abre normalmente no Word.');
-        }
-        return (string) file_get_contents($pdfs[$docx]);
-    } finally {
-        foreach (glob($temp . DIRECTORY_SEPARATOR . '*') ?: [] as $f) {
-            @unlink($f);
-        }
-        @rmdir($temp);
+    if (validacao_config('ativa')) {
+        $dados['_selo'] = validacao_selo_exemplo();
     }
+    return modelo_visual_pdf($modelo, static fn (string $campo) => emissao_valor($campo, $mapa, $dados, $extras), 'Prévia do certificado', $dados);
 }
 
 /* ================================================================== */
@@ -1239,6 +877,9 @@ function enviar_certificado_email(array $c, ?string $assunto = null, ?string $me
 {
     if ($c['status'] !== 'ativo') {
         throw new EmissaoException('Cadastro inativo');
+    }
+    if (($c['status_validacao'] ?? 'valido') === 'cancelado') {
+        throw new EmissaoException('Certificado cancelado');
     }
     if (!email_valido((string) $c['email'])) {
         throw new EmissaoException('Aluno sem e-mail cadastrado');

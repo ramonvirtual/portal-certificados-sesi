@@ -268,7 +268,7 @@ function consulta_resultado(): array
     $ids = array_values($s['certificados']);
     $marcadores = implode(',', array_fill(0, count($ids), '?'));
     $st = db()->prepare("SELECT c.id, c.nome, c.cpf, c.curso, c.turma, c.carga_horaria, c.data_emissao, c.data_conclusao,
-                                c.arquivo_caminho, c.status, COALESCE(cu.nome, c.curso) AS curso_nome
+                                c.arquivo_caminho, c.status, c.status_validacao, COALESCE(cu.nome, c.curso) AS curso_nome
                            FROM certificados c LEFT JOIN cursos cu ON cu.codigo = c.curso
                           WHERE c.id IN ({$marcadores}) AND c.status = 'ativo'");
     $st->execute($ids);
@@ -283,7 +283,8 @@ function consulta_resultado(): array
             continue;
         }
         $c = $linhas[$id];
-        $disponivel = !empty($c['arquivo_caminho']);
+        $cancelado = ($c['status_validacao'] ?? 'valido') === 'cancelado';
+        $disponivel = !empty($c['arquivo_caminho']) && !$cancelado;
         $curso = (string) $c['curso_nome'];
         if ($curso !== (string) $c['curso']) {
             $curso .= ' (' . $c['curso'] . ')';
@@ -296,7 +297,7 @@ function consulta_resultado(): array
             'turma'         => (string) ($c['turma'] ?? ''),
             'carga_horaria' => ctype_digit((string) $c['carga_horaria']) ? ((int) $c['carga_horaria'] === 1 ? '1 hora' : (int) $c['carga_horaria'] . ' horas') : (string) ($c['carga_horaria'] ?? ''),
             'data_emissao'  => data_br($c['data_emissao'] ?: $c['data_conclusao']),
-            'situacao'      => $disponivel ? 'Válido — disponível para download' : 'Em processamento — arquivo ainda não disponível',
+            'situacao'      => $cancelado ? 'Cancelado — este certificado não tem mais validade' : ($disponivel ? 'Válido — disponível para download' : 'Em processamento — arquivo ainda não disponível'),
             'disponivel'    => $disponivel,
         ];
     }
@@ -339,7 +340,7 @@ function consulta_autorizar(string $token): ?array
     if ($s['acessos'] >= (int) config('consulta.limite_downloads_sessao')) {
         return null;
     }
-    $st = db()->prepare("SELECT * FROM certificados WHERE id = ? AND status = 'ativo' AND arquivo_caminho IS NOT NULL");
+    $st = db()->prepare("SELECT * FROM certificados WHERE id = ? AND status = 'ativo' AND status_validacao <> 'cancelado' AND arquivo_caminho IS NOT NULL");
     $st->execute([$id]);
     $c = $st->fetch();
     return $c ?: null;
@@ -615,7 +616,7 @@ function sincronizar_certificados(string $origem = 'painel', ?int $adminId = nul
 
         // 1) Arquivos que deixaram de existir (apagados, movidos ou renomeados): desvincula antes de associar,
         //    para que o participante possa ser reassociado ao arquivo novo nesta mesma sincronização.
-        $desvincular = $pdo->prepare('UPDATE certificados SET arquivo_caminho = NULL, mime_type = NULL WHERE id = ?');
+        $desvincular = $pdo->prepare('UPDATE certificados SET arquivo_caminho = NULL, mime_type = NULL, hash_pdf = NULL, hash_em = NULL, validacao_no_pdf = 0 WHERE id = ?');
         foreach ($vinculados as $caminho => $v) {
             if (!isset($naPasta[$caminho])) {
                 $desvincular->execute([$v['id']]);
@@ -629,7 +630,8 @@ function sincronizar_certificados(string $origem = 'painel', ?int $adminId = nul
 
         // 2) Atualiza vínculos existentes e associa arquivos novos.
         $orfaos = [];
-        $vincular = $pdo->prepare('UPDATE certificados SET arquivo_caminho = ?, nome_arquivo = ?, mime_type = ? WHERE id = ? AND arquivo_caminho IS NULL');
+        $vincular = $pdo->prepare('UPDATE certificados SET arquivo_caminho = ?, nome_arquivo = ?, mime_type = ?, hash_pdf = NULL, hash_em = NULL, validacao_no_pdf = 0 WHERE id = ? AND arquivo_caminho IS NULL');
+        $novosVinculos = [];
         $atualizar = $pdo->prepare('UPDATE certificados SET nome_arquivo = ?, mime_type = ? WHERE id = ?');
 
         foreach ($arquivos as $a) {
@@ -647,6 +649,7 @@ function sincronizar_certificados(string $origem = 'painel', ?int $adminId = nul
             [$certId, $criterio] = associar_arquivo($a['id'], $indice);
             if ($certId !== null) {
                 $vincular->execute([$a['id'], mb_substr($a['nome'], 0, 255), $a['mime'], $certId]);
+                $novosVinculos[] = $certId;
                 indice_remover($indice, $certId);
                 $est['novos']++;
                 if (str_starts_with($criterio, 'similaridade')) {
@@ -672,6 +675,10 @@ function sincronizar_certificados(string $origem = 'painel', ?int $adminId = nul
         $est['sem_correspondencia'] = count($orfaos);
 
         $pdo->commit();
+        // Validação: registra o SHA-256 dos PDFs recém-associados (integridade; esses arquivos não trazem QR Code)
+        foreach ($novosVinculos as $novoId) {
+            validacao_hash_atualizar((int) $novoId);
+        }
 
         $msg = sprintf('%d PDF(s) lido(s); %d novo(s) vínculo(s)%s; %d atualizado(s); %d removido(s) da pasta; %d sem correspondência.',
             $est['arquivos_lidos'], $est['novos'],
@@ -723,6 +730,7 @@ function vincular_arquivo_manual(int $orfaoId, int $certificadoId): string
             ->execute([$orfao['arquivo_caminho'], $orfao['nome_arquivo'], $certificadoId]);
         $pdo->prepare('DELETE FROM arquivos_sem_correspondencia WHERE id = ?')->execute([$orfaoId]);
         $pdo->commit();
+        validacao_hash_atualizar($certificadoId);
         return 'Arquivo "' . $orfao['nome_arquivo'] . '" vinculado a ' . $cert['nome'] . '.';
     } catch (Throwable $e) {
         $pdo->rollBack();
@@ -1026,6 +1034,12 @@ function certificado_salvar(array $entrada, ?int $id = null): int
         $caminho !== '' ? 'application/pdf' : null, $d['status']];
 
     $pdo = db();
+    $caminhoAnterior = null;
+    if ($id !== null) {
+        $st = $pdo->prepare('SELECT arquivo_caminho FROM certificados WHERE id = ?');
+        $st->execute([$id]);
+        $caminhoAnterior = $st->fetchColumn() ?: null;
+    }
     if ($id === null) {
         $pdo->prepare('INSERT INTO certificados (nome, nome_normalizado, cpf, email, matricula, curso, turma, carga_horaria, empresa, polo, local,
                          data_inicio, data_conclusao, data_emissao, arquivo_esperado, arquivo_caminho, nome_arquivo, mime_type, status)
@@ -1041,6 +1055,9 @@ function certificado_salvar(array $entrada, ?int $id = null): int
     }
     if ($caminho !== '') {
         $pdo->prepare('DELETE FROM arquivos_sem_correspondencia WHERE arquivo_caminho = ?')->execute([$caminho]);
+    }
+    if (($caminho !== '' ? $caminho : null) !== $caminhoAnterior) {
+        validacao_hash_atualizar($id);   // arquivo trocado manualmente: novo hash de integridade
     }
     return $id;
 }

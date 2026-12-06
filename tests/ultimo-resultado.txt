@@ -265,8 +265,276 @@
   ✓ Participante envia PDF na resposta
   ✓ Envio acima do limite do servidor mostra aviso claro (não "sessão expirada")
 
+▶ Unitário — campos do modelo e dados do aluno
+  ✓ Lê os campos {…} do modelo SESI (inclusive com acento)
+  ✓ Campos conhecidos (inclusive POLO e LOCAL) ligados automaticamente; os demais vêm da planilha
+  ✓ Período, carga horária e data por extenso
+  ✓ Curso de um dia: “no dia 25/11/2026”
+  ✓ Formato Word (.docx) e LibreOffice retirados do sistema
+
+▶ Emissão — acesso restrito
+  ✓ admin/emissao.php sem login é bloqueado
+  ✓ admin/modelos.php sem login é bloqueado
+  ✓ admin/tarefa.php?id=1 sem login é bloqueado
+
+▶ Emissão — modelo do certificado e modelos base
+  ✓ Tela de modelos: modelo SESI pronto, modelos base para baixar, arte em PDF/JPG/PNG e sem a opção do Word
+  ✓ Modelo base para download: arte-pdf
+  ✓ Modelo base para download: exemplo
+  ✓ Modelo base para download: pagina-1
+  ✓ Modelo base para download: pagina-2
+  ✓ Arte base: PDF de 2 páginas A4 paisagem, sem textos
+  ✓ Exemplo preenchido mostra os campos nas duas páginas
+  ✓ Modelos base: nome desconhecido recusado e download só para a equipe
+  ✓ Envio de modelo do Word não existe mais
+  ✓ PDF enviado sem a conversão do navegador: aviso claro
+  ✓ Modelo SESI instalado e marcado como padrão (primeiro modelo)
+  ✓ Tela mostra os campos para mapear
+  ✓ Mapeamento salvo (texto fixo, dado do aluno, em branco)
+  ✓ Prévia em PDF do modelo com dados de exemplo
+
+▶ Emissão — planilha com turma e colunas extras do certificado
+  ✓ Coluna POLO guardada como campo padrão; telefone descartado (LGPD)
+  ✓ Edição do aluno mostra os dados extras e os botões Gerar / Enviar
+
+▶ Emissão — geração em lote da turma (barra de progresso)
+  ✓ Cria a tarefa com os 3 alunos da turma T-A e abre a tela de progresso
+  ✓ Tela de progresso com barra
+  ✓ Processamento exige token CSRF
+  ✓ 3 certificados gerados (0.1s)
+  ✓ PDF salvo em <curso>/<turma>/ e já vinculado ao aluno
+  ✓ Alunos de outra turma não entram no lote
+  ✓ Conteúdo do PDF: nome em maiúsculas, polo da planilha, período, carga horária e responsável
+  ✓ Curso de um dia: “realizado no dia 25/11/2026”
+
+▶ Emissão — participante baixa o certificado gerado
+  ✓ Equipe visualiza o PDF gerado
+  ✓ Sincronização posterior mantém os PDFs gerados
+
+▶ Emissão — envio por e-mail da turma (PDF em anexo)
+  ✓ Só entram alunos com e-mail e PDF (2 de 3)
+  ✓ 2 e-mails enviados
+  ✓ E-mail leva o PDF anexado com o nome padrão do portal
+  ✓ Anexo idêntico ao PDF da pasta
+  ✓ Assunto e mensagem personalizados por aluno
+  ✓ Envio registrado no cadastro do aluno
+  ✓ Não reenvia para quem já recebeu
+  ✓ Lista mostra situação do e-mail e ações para a turma
+
+▶ Emissão — individual (gerar e enviar um aluno)
+  ✓ Gera o PDF de um aluno (pasta da turma T-B)
+  ✓ Retorno só para páginas do painel (sem redirecionamento aberto)
+  ✓ Envia o certificado de um aluno (com o último texto usado)
+  ✓ Aluno sem e-mail: aviso claro
+  ✓ Gerar de novo substitui o arquivo do mesmo aluno (sem duplicar)
+  ✓ Emissões e envios registrados na auditoria
+  ✓ Histórico das tarefas na tela de emissão
+
+▶ Unitário — gerador de PDF em PHP puro
+  ✓ Lê a fonte TrueType (métricas e larguras)
+  ✓ Acentos, travessão e aspas convertidos para WinAnsi
+  ✓ Campos, maiúsculas e negrito (valor do aluno não vira marcação)
+  ✓ Quebra de linhas respeita a largura da caixa
+  ✓ Layout enviado pelo navegador é validado (fundo de outro lugar, valores fora do limite)
+  ✓ PDF válido, com texto pesquisável e caracteres especiais
+
+▶ Modelo visual — instalar o modelo SESI pronto
+  ✓ Modelo instalado: 2 páginas de arte e os 18 campos (13 da página 1 + conteúdo e instrutor da página 2)
+  ✓ Modelo SESI já vem com a assinatura e os dados do responsável técnico (editáveis)
+  ✓ Campos ligados automaticamente (POLO e LOCAL vêm do cadastro do aluno)
+  ✓ Abre o editor visual
+  ✓ Arte do modelo é servida só para a equipe
+  ✓ Arte não abre sem login
+  ✓ Nome de arquivo fora do modelo é recusado
+
+▶ Modelo visual — editar caixas e campos
+  ✓ Nova caixa com {TURMA} e {CPF} salva; campos novos ligados sozinhos; textos fixos gravados
+  ✓ Layout inválido é recusado sem estragar o modelo
+  ✓ Prévia em PDF (sem LibreOffice)
+  ✓ Imagem de fundo inválida é recusada
+  ✓ Troca a arte da página 2 (PNG convertido em JPEG; a antiga é apagada)
+
+▶ Cursos e conteúdos — página 2 do certificado
+  ✓ Tela lista os cursos
+  ✓ Curso salvo: tópicos limpos (marcadores e linhas vazias), instrutor e assinatura
+  ✓ Código de curso duplicado é recusado
+  ✓ Assinatura do instrutor visível para a equipe
+  ✓ Assinatura não abre sem login
+
+▶ Modelo visual — emissão em hospedagem sem LibreOffice (como a Hostinger)
+  ✓ Painel de emissão funciona com proc_open/exec desativados
+  ✓ Turma gerada pelo modelo visual (0.06s)
+  ✓ PDF salvo em <curso>/<turma>/ e vinculado
+  ✓ Arquivo leve para anexar no e-mail (231 KB)
+  ✓ Conteúdo: nome, polo da planilha, período, carga, local/data, responsável e a caixa nova
+  ✓ Duas páginas A4 paisagem
+  ✓ Página 2: conteúdo programático em tópicos, instrutor do curso e nome do participante
+  ✓ Página 2 leva a assinatura do instrutor do curso
+  ✓ Página 1: assinatura do responsável técnico sobre a linha
+  ✓ Modelo sem assinatura oferece a assinatura padrão do responsável
+  ✓ Assinatura padrão incluída e o aviso some
+  ✓ Modelo com outra imagem na linha do responsável também oferece a assinatura padrão
+  ✓ Imagem antiga trocada pela assinatura padrão e nome do responsável preenchido
+  ✓ Nome longo com acentos e apóstrofo; curso de um dia
+  ✓ Envio por e-mail com o PDF anexado (mesmo servidor sem LibreOffice)
+  ✓ Tela de modelos sem nenhuma menção a Word/LibreOffice
+  ✓ Gerar de novo funciona
+
+▶ Modelo visual — assinatura com imagem
+  ✓ Arquivo que não é imagem é recusado
+  ✓ Assinatura incluída no modelo como imagem PNG
+  ✓ Fundo do papel removido (transparente) e margens cortadas (596×161 px)
+  ✓ Posicionada sozinha sobre a linha da assinatura do responsável técnico
+  ✓ Imagem disponível no editor (somente equipe)
+  ✓ Posição salva pelo editor; imagem de fora do modelo é ignorada
+  ✓ PDF leva a assinatura com transparência (SMask)
+  ✓ Traço azul aparece e o fundo da arte continua visível ao redor (53 pontos de tinta)
+
+▶ Emissão — escolher alunos (um ou mais)
+  ✓ Lista de alunos só para a equipe logada
+  ✓ Lista da turma para escolher (sem CPF na resposta)
+  ✓ Busca por nome
+  ✓ Tela de emissão abre com os alunos já escolhidos
+  ✓ Sem nenhum aluno marcado: aviso
+  ✓ Envio só para os escolhidos que podem receber (ignora curso/turma e aluno sem e-mail)
+  ✓ Mensagem personalizada enviada ao aluno escolhido
+  ✓ Nenhum outro aluno recebeu e-mail
+  ✓ Aluno escolhido recebe mesmo se já recebeu antes (reenvio)
+  ✓ Gerar PDF só dos escolhidos (IDs inexistentes ignorados)
+  ✓ Lista de certificados com caixas de seleção e ações para os selecionados
+
+▶ Polo e local — campos padrão da planilha
+  ✓ Colunas Polo e Cidade (sinônimo de local) importadas
+  ✓ Reimportar sem a coluna não apaga o polo
+  ✓ Sem local, o certificado usa o polo como cidade da emissão
+  ✓ Certificado mostra “SST – Ilhéus”; o campo LOCAL vem do cadastro
+  ✓ Lista mostra o polo do aluno
+  ✓ Exportação traz Polo e Local
+
+▶ Administrador padrão (primeiro acesso)
+  ✓ Administrador padrão entra com a senha inicial
+  ✓ Senha provisória: o painel exige a troca antes de continuar
+  ✓ Tela de troca de senha
+  ✓ Senha fraca é recusada
+  ✓ Exige a senha atual correta
+  ✓ Depois da troca, o painel é liberado
+
+▶ Administradores — cadastro e acesso
+  ✓ Lista os acessos e alerta sobre o administrador padrão ativo
+  ✓ Senha fraca recusada no cadastro
+  ✓ Novo administrador com senha provisória
+  ✓ E-mail duplicado recusado
+  ✓ Não é possível desativar o próprio acesso
+  ✓ Acesso desativado não entra
+  ✓ Páginas do sistema exigem login
+
+▶ Configurações — mudar a pasta dos certificados (ex.: ida para a hospedagem)
+  ✓ Tela mostra as pastas atuais e a origem
+  ✓ Testar: avisa que a pasta não existe
+  ✓ Salvar exige a senha do administrador
+  ✓ Pasta dentro de public/ é recusada
+  ✓ Caminho com ".." é recusado
+  ✓ Pasta nova criada, PDFs copiados com as subpastas e caminho salvo
+  ✓ O sistema passa a ler os PDFs da pasta nova (sem editar o .env)
+  ✓ Tela indica que a pasta foi definida no painel
+  ✓ Certificados gerados vão para a pasta nova
+  ✓ Voltar ao padrão do .env
+  ✓ Mudanças de pasta registradas na auditoria
+
+▶ Volume — modelo visual
+  ✓ 100 certificados em 0.4s (4 ms cada)
+
+▶ Validação — unitário: código único, formato e QR Code
+  ✓ gerarCodigoValidacao(): 2.000 códigos distintos no formato RSC-SESI-ANO-XXXXXXXXXXXX (random_bytes)
+  ✓ O código não contém CPF, e-mail nem dado pessoal (é aleatório)
+  ✓ Normaliza o código digitado e rejeita formatos inválidos/maliciosos
+  ✓ QR Code gerado localmente em PHP (sem serviço externo)
+
+▶ Validação — emissão individual com código e QR Code
+  ✓ Teste 1: certificado individual recebe código de validação
+  ✓ SHA-256 do PDF final registrado no banco
+  ✓ Código, texto "Valide a autenticidade…" e endereço impressos no rodapé do PDF
+  ✓ Código e QR Code clicáveis no PDF (link)
+  ✓ Teste 2: o QR Code impresso é lido por um leitor real e abre a URL de validação
+  ✓ Reemitir mantém o mesmo código (permanente) e atualiza o SHA-256
+  ✓ Teste 15: envio por e-mail continua funcionando (anexa o PDF novo, com QR Code)
+
+▶ Validação — emissão em lote (25 certificados)
+  ✓ Teste 3: lote de 25 — 25 PDFs com 25 códigos diferentes
+  ✓ Teste 3: cada PDF do lote com o próprio SHA-256 registrado
+  ✓ Índice UNIQUE impede código repetido no banco
+  ✓ Banco recusa código duplicado (UNIQUE)
+  ✓ QR Code de um certificado do lote aponta para o próprio código
+
+▶ Validação — página pública
+  ✓ Página validar.php com título, campo e botão (não indexada)
+  ✓ Teste 4: código válido mostra selo verde, nome, curso, carga horária, emissão e código
+  ✓ Validação não exibe CPF, e-mail, IDs internos nem caminho do arquivo
+  ✓ Integridade: PDF armazenado confere com o SHA-256
+  ✓ Código digitado em minúsculas também é aceito
+  ✓ Teste 13: consultas registradas com data, resultado e origem (QR Code / digitado)
+  ✓ Histórico de consultas sem IP nem dados pessoais (LGPD)
+  ✓ Teste 5: código inexistente mostra a mensagem de não encontrado
+  ✓ Entrada maliciosa é escapada (XSS) e tratada como não encontrada
+  ✓ Tentativa de SQL injection não tem efeito (prepared statements)
+  ✓ Teste 7: download do PDF original pela validação (mesmo SHA-256)
+  ✓ Download com cabeçalhos seguros (attachment, sem cache)
+  ✓ Download com código inexistente é recusado
+  ✓ Parâmetro de arquivo não permite ler outros arquivos
+
+▶ Validação — PDF alterado (integridade)
+  ✓ Teste 12: PDF armazenado alterado é detectado (SHA-256 diverge) e o download é ocultado
+  ✓ Download do PDF alterado é bloqueado
+  ✓ Arquivo restaurado volta a conferir; página oferece conferência local de uma cópia (SHA-256 no navegador)
+
+▶ Validação — painel administrativo
+  ✓ Teste 9: painel de validação exige login de administrador
+  ✓ Cancelar sem sessão é recusado
+  ✓ Lista de certificados com códigos
+  ✓ Busca por código
+  ✓ Busca por nome
+  ✓ Filtro por curso e turma
+  ✓ Filtro por período de emissão e situação
+  ✓ Detalhes: QR Code, copiar URL, histórico e consultas
+  ✓ Baixar QR Code (SVG)
+
+▶ Validação — cancelamento
+  ✓ Teste 10: cancelar com token CSRF inválido é recusado
+  ✓ Cancelar exige a senha do administrador
+  ✓ Cancelar exige motivo
+  ✓ Teste 6/9: cancelado com administrador, data e motivo — registro e PDF preservados (nada excluído)
+  ✓ Teste 14: cancelamento registrado no histórico e na auditoria
+  ✓ Teste 6: consulta pública mostra selo vermelho, sem download e sem dados do participante
+  ✓ Download de certificado cancelado é bloqueado
+  ✓ Certificado cancelado não é reemitido
+  ✓ Certificado cancelado não é enviado por e-mail
+  ✓ Reativar (com motivo e senha) devolve a validade
+  ✓ Certificado inativo no portal aparece como não encontrado
+
+▶ Validação — certificados anteriores (sem modificar PDFs)
+  ✓ Painel avisa quantos certificados anteriores estão sem código
+  ✓ Teste 16: códigos gerados para todos os certificados anteriores
+  ✓ Teste 16: PDFs antigos preservados byte a byte (só o SHA-256 é registrado)
+  ✓ Certificado antigo (sem QR no PDF) é validado pelo código
+
+▶ Validação — relatório, configuração e limite de consultas
+  ✓ Relatório de consultas (data, código, resultado, origem)
+  ✓ Configuração recusa URL inválida
+  ✓ Configuração centralizada salva (URL, prefixo, download público)
+  ✓ Download público desligado: botão some
+  ✓ Download público desligado: rota bloqueada
+  ✓ URL pública configurada é usada no QR Code/endereço
+  ✓ Teste 11: consultas em massa são limitadas por IP (anti-enumeração)
+
+▶ Validação — portal do participante continua igual
+  ✓ Consulta por CPF/e-mail intacta; menu ganha "Validar certificado"
+
+▶ Validação — migração incremental e reversível
+  ✓ Script de reversão remove só o módulo (dados preservados)
+  ✓ Migração incremental: aplica sobre banco existente, pode rodar 2x, sem apagar dados
+
 ▶ Logout administrativo
   ✓ Após logout, o painel volta a exigir login
 
 ============================================================
-Resultado: 201 aprovados, 0 reprovados
+Resultado: 407 aprovados, 0 reprovados

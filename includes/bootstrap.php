@@ -16,6 +16,7 @@ require_once BASE_PATH . '/includes/certificados.php';
 require_once BASE_PATH . '/includes/suporte.php';
 require_once BASE_PATH . '/includes/pdf.php';
 require_once BASE_PATH . '/includes/certificado_visual.php';
+require_once BASE_PATH . '/includes/validacao.php';
 require_once BASE_PATH . '/includes/emissao.php';
 require_once BASE_PATH . '/includes/auth.php';
 require_once BASE_PATH . '/includes/configuracoes.php';

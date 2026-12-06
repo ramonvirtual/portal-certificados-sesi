@@ -186,10 +186,12 @@
     props.hidden = !e || ehImagem(e);
     propsImg.hidden = !ehImagem(e);
     vazio.hidden = !!e;
-    btnDel.disabled = !e;
+    btnDel.disabled = !e || e.arquivo === '{SELO_VALIDACAO}';
+    btnDel.title = e && e.arquivo === '{SELO_VALIDACAO}' ? 'O selo de validação é obrigatório: mova ou redimensione' : '';
     if (!e) return;
     if (ehImagem(e)) {
-      $('ed-img-rotulo').textContent = (e.rotulo || 'Imagem') + (e.arquivo === '{ASSINATURA_INSTRUTOR}' ? ' — muda conforme o curso' : '');
+      $('ed-img-rotulo').textContent = (e.rotulo || 'Imagem') + (e.arquivo === '{ASSINATURA_INSTRUTOR}' ? ' — muda conforme o curso'
+        : e.arquivo === '{SELO_VALIDACAO}' ? ' — código e QR Code únicos de cada certificado (obrigatório; pode mover e redimensionar)' : '');
       $('ed-img-previa').src = D.fundos[e.arquivo] || '';
       Object.keys(camposImg).forEach(function (c) {
         if (document.activeElement !== camposImg[c]) camposImg[c].value = e[c];

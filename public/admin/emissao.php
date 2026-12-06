@@ -1,6 +1,6 @@
 <?php
 /**
- * Emissão automática: gerar PDFs a partir do modelo do Word e enviar por e-mail (individual ou por turma).
+ * Emissão automática: gerar PDFs a partir do modelo visual e enviar por e-mail (individual ou por turma).
  */
 declare(strict_types=1);
 
@@ -209,7 +209,6 @@ require BASE_PATH . '/includes/header.php';
 ?>
 <?php
 $abaEnviar = $preSel !== '' || ($_GET['aba'] ?? '') === 'enviar';
-$temWord = (bool) array_filter($modelos, static fn ($m) => $m['tipo'] === 'docx');
 $podeGerar = $diag['pronto'] && $modelos;
 ?>
 <div class="cabecalho-pagina">
@@ -232,10 +231,6 @@ $podeGerar = $diag['pronto'] && $modelos;
 <?php if (!$modelos): ?>
     <div class="alerta alerta-info" role="status"><span class="alerta-icone" aria-hidden="true">i</span>
         <p>Comece pelo modelo do certificado: em <a href="<?= e(url('admin/modelos.php')) ?>">Modelos</a>, clique em <strong>Instalar modelo SESI</strong> (pronto, com a arte 2026) ou crie o seu.</p>
-    </div>
-<?php elseif ($temWord && !$diag['docx']): ?>
-    <div class="alerta alerta-aviso" role="status"><span class="alerta-icone" aria-hidden="true">!</span>
-        <p>Há modelos do Word (.docx), mas este servidor não tem o LibreOffice para convertê-los. Use um <a href="<?= e(url('admin/modelos.php')) ?>">modelo visual</a> — funciona em qualquer hospedagem.</p>
     </div>
 <?php endif; ?>
 

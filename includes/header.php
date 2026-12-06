@@ -20,7 +20,7 @@ $ativo = static fn (string ...$pgs) => in_array($paginaAtual, $pgs, true) ? 'ari
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
-    <meta name="robots" content="<?= $areaAdmin ? 'noindex, nofollow' : 'index, follow' ?>">
+    <meta name="robots" content="<?= $areaAdmin || !empty($naoIndexar) ? 'noindex, nofollow' : 'index, follow' ?>">
     <meta name="description" content="Consulte e faça o download do seu certificado <?= e(config('app.instituicao')) ?>.">
     <meta name="theme-color" content="#0f4194">
     <title><?= e($titulo) ?> · <?= e(config('app.instituicao')) ?></title>
@@ -56,6 +56,7 @@ $ativo = static fn (string ...$pgs) => in_array($paginaAtual, $pgs, true) ? 'ari
             <?= $item('admin/emissao.php', 'fa-paper-plane', 'Gerar e enviar', ['emissao.php', 'tarefa.php']) ?>
             <?= $item('admin/modelos.php', 'fa-palette', 'Modelos de certificado', ['modelos.php']) ?>
             <?= $item('admin/cursos.php', 'fa-book-open', 'Cursos e conteúdos', ['cursos.php']) ?>
+            <?= $item('admin/validacao.php', 'fa-shield-halved', 'Validação de certificados', ['validacao.php']) ?>
             <?= $item('admin/sincronizar.php', 'fa-arrows-rotate', 'Sincronizar pasta', ['sincronizar.php']) ?>
             <p class="lateral-grupo">Atendimento</p>
             <?= $item('admin/suporte.php', 'fa-headset', 'Suporte', ['suporte.php'], $suportePendentes) ?>
@@ -116,6 +117,7 @@ $ativo = static fn (string ...$pgs) => in_array($paginaAtual, $pgs, true) ? 'ari
             <nav class="menu" aria-label="Menu principal">
                 <a href="<?= e(url('')) ?>" <?= $ativo('index.php', 'visualizar.php') ?>>Consultar certificado</a>
                 <a href="<?= e(url('acompanhar.php')) ?>" <?= $ativo('acompanhar.php') ?>>Acompanhar solicitação</a>
+                <a href="<?= e(url('validar.php')) ?>" <?= $ativo('validar.php') ?>>Validar certificado</a>
                 <a href="<?= e(url('suporte.php')) ?>" class="menu-destaque" <?= $ativo('suporte.php') ?>>
                     <i class="fa-solid fa-headset" aria-hidden="true"></i>
                     Suporte

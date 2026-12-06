@@ -62,7 +62,8 @@ function layout_normalizar(array $l, array $fundosPermitidos, array $imagensPerm
         $els = [];
         foreach (array_slice((array) ($p['elementos'] ?? []), 0, 40) as $e) {
             if (($e['tipo'] ?? 'texto') === 'imagem') {
-                if (!is_string($e['arquivo'] ?? null) || (!in_array($e['arquivo'], $imagensPermitidas, true) && $e['arquivo'] !== IMAGEM_ASSINATURA_INSTRUTOR)) {
+                if (!is_string($e['arquivo'] ?? null) || (!in_array($e['arquivo'], $imagensPermitidas, true) && $e['arquivo'] !== IMAGEM_ASSINATURA_INSTRUTOR
+                    && $e['arquivo'] !== '{SELO_VALIDACAO}')) {
                     continue;
                 }
                 $els[] = [
@@ -72,7 +73,7 @@ function layout_normalizar(array $l, array $fundosPermitidos, array $imagensPerm
                     'y' => round(max(-50, min($alt, (float) ($e['y'] ?? 0))), 2),
                     'l' => round(max(2, min($larg * 2, (float) ($e['l'] ?? 50))), 2),
                     'a' => round(max(2, min($alt * 2, (float) ($e['a'] ?? 20))), 2),
-                    'rotulo' => mb_substr((string) ($e['rotulo'] ?? 'Imagem'), 0, 60),
+                    'rotulo' => $e['arquivo'] === '{SELO_VALIDACAO}' ? 'Selo de validação (código + QR Code)' : mb_substr((string) ($e['rotulo'] ?? 'Imagem'), 0, 60),
                 ];
                 continue;
             }
@@ -272,7 +273,10 @@ function layout_desenhar_elemento(PdfDocumento $pdf, array $e, callable $valor):
 }
 
 /** Gera o PDF de um modelo visual. $valor(campo) devolve o texto de cada campo. */
-function layout_gerar_pdf(array $layout, string $pastaFundos, callable $valor, string $titulo = 'Certificado', ?callable $imagemDinamica = null): string
+/**
+ * $selo: dados do selo de validação (validacao_selo()); null = o selo não é desenhado (ex.: arte base sem textos).
+ */
+function layout_gerar_pdf(array $layout, string $pastaFundos, callable $valor, string $titulo = 'Certificado', ?callable $imagemDinamica = null, ?array $selo = null): string
 {
     $lp = $layout['pagina']['largura'] * MM_PT;
     $ap = $layout['pagina']['altura'] * MM_PT;
@@ -291,6 +295,13 @@ function layout_gerar_pdf(array $layout, string $pastaFundos, callable $valor, s
             $pdf->fundo($arq);
         }
         foreach ($p['elementos'] as $e) {
+            if (($e['tipo'] ?? 'texto') === 'imagem' && $e['arquivo'] === '{SELO_VALIDACAO}') {
+                // Selo de validação: código + QR Code com o endereço público (desenhado em vetor)
+                if ($selo !== null) {
+                    validacao_desenhar_selo($pdf, $e, $selo);
+                }
+                continue;
+            }
             if (($e['tipo'] ?? 'texto') === 'imagem' && $e['arquivo'] === IMAGEM_ASSINATURA_INSTRUTOR) {
                 // Assinatura do(a) instrutor(a) do curso: cabe dentro da caixa, centralizada, sem distorcer
                 $arq = $imagemDinamica ? $imagemDinamica($e['arquivo']) : null;
@@ -329,9 +340,13 @@ function fundo_salvar(string $tmp, string $nomeOriginal, string $pasta, string $
         throw new EmissaoException('A extensão GD do PHP não está habilitada (necessária para receber imagens de fundo).');
     }
     $ext = strtolower(pathinfo($nomeOriginal, PATHINFO_EXTENSION));
+    if ($ext === 'pdf' || str_starts_with((string) @file_get_contents($tmp, false, null, 0, 5), '%PDF-')) {
+        // O PDF é convertido em imagem no navegador antes do envio; chegou aqui sem converter (JavaScript desativado?).
+        throw new ValidacaoException(['fundo' => 'Não foi possível converter o PDF no navegador. Atualize a página e selecione o PDF de novo, ou envie a arte em JPG ou PNG.']);
+    }
     $info = @getimagesize($tmp);
     if (!in_array($ext, ['jpg', 'jpeg', 'png'], true) || !$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
-        throw new ValidacaoException(['fundo' => 'Envie a arte do certificado como imagem JPG ou PNG.']);
+        throw new ValidacaoException(['fundo' => 'Envie a arte do certificado em PDF, JPG ou PNG.']);
     }
     if (filesize($tmp) > 15 * 1024 * 1024 || $info[0] * $info[1] > 40_000_000) {
         throw new ValidacaoException(['fundo' => 'A imagem deve ter até 15 MB e até 40 megapixels.']);
@@ -375,6 +390,10 @@ function assinatura_salvar(string $tmp, string $nomeOriginal, string $pasta, str
         throw new EmissaoException('A extensão GD do PHP não está habilitada (necessária para imagens).');
     }
     $ext = strtolower(pathinfo($nomeOriginal, PATHINFO_EXTENSION));
+    if ($ext === 'pdf' || str_starts_with((string) @file_get_contents($tmp, false, null, 0, 5), '%PDF-')) {
+        // O PDF é convertido em imagem no navegador antes do envio; chegou aqui sem converter (JavaScript desativado?).
+        throw new ValidacaoException(['fundo' => 'Não foi possível converter o PDF no navegador. Atualize a página e selecione o PDF de novo, ou envie a arte em JPG ou PNG.']);
+    }
     $info = @getimagesize($tmp);
     if (!in_array($ext, ['jpg', 'jpeg', 'png'], true) || !$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
         throw new ValidacaoException(['imagem' => 'Envie a assinatura como imagem PNG (de preferência com fundo transparente) ou JPG.']);

@@ -167,7 +167,6 @@ function config(string $chave, mixed $padrao = null): mixed
                 'encarregado_email' => env('LGPD_ENCARREGADO_EMAIL', ''),
             ],
             'emissao' => [
-                'libreoffice'   => env('LIBREOFFICE_PATH', ''),
                 'modelos_pasta' => caminho_projeto(env('MODELOS_PATH', 'modelos_certificados')),
                 'temp'          => env('EMISSAO_TEMP_PATH', ''),
                 'lote'          => env_int('EMISSAO_LOTE', 10),

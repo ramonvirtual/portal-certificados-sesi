@@ -1,8 +1,8 @@
 <?php
 /**
- * Modelos de certificado.
- *  - Visual (recomendado): arte como imagem de fundo + caixas de texto posicionadas no editor. PDF em PHP puro.
- *  - Word (.docx): mala direta convertida pelo LibreOffice (somente onde ele estiver instalado).
+ * Modelos de certificado (visuais): a arte do certificado como fundo (JPG, PNG ou PDF — o PDF é convertido em
+ * imagem no navegador) + caixas de texto posicionadas no editor. O PDF final é gerado em PHP puro, em qualquer hospedagem.
+ * Também oferece os modelos base (arte SESI em PDF e JPG, e um exemplo preenchido) para download.
  */
 declare(strict_types=1);
 
@@ -14,7 +14,23 @@ $modelo = $id ? modelo_buscar($id) : null;
 if ($id && !$modelo) {
     pagina_erro(404, 'Modelo não encontrado', 'Este modelo não existe ou foi excluído.');
 }
-$visual = $modelo && ($modelo['tipo'] ?? 'docx') === 'visual';
+$visual = (bool) $modelo;
+
+/* ---------- Modelos base para download (arte SESI em branco, páginas em JPG e um exemplo preenchido) ---------- */
+if (isset($_GET['modelo_base'])) {
+    session_write_close();
+    try {
+        [$arquivo, $tipo, $conteudo] = modelo_base_arquivo((string) $_GET['modelo_base']);
+    } catch (EmissaoException | PdfException $e) {
+        pagina_erro(404, 'Modelo base indisponível', $e->getMessage());
+    }
+    header('Content-Type: ' . $tipo);
+    header('Content-Disposition: attachment; filename="' . $arquivo . '"');
+    header('Content-Length: ' . strlen($conteudo));
+    header('Cache-Control: private, no-store');
+    echo $conteudo;
+    exit;
+}
 
 /* ---------- Arquivos (GET): imagem de fundo, prévia, download ---------- */
 if ($visual && isset($_GET['fundo'])) {
@@ -46,14 +62,6 @@ if ($modelo && isset($_GET['previa'])) {
     header('Content-Length: ' . strlen($pdf));
     header('Cache-Control: private, no-store');
     echo $pdf;
-    exit;
-}
-if ($modelo && !$visual && isset($_GET['baixar'])) {
-    $p = modelo_caminho($modelo);
-    header('Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-    header('Content-Disposition: attachment; filename="' . str_replace(['"', "\r", "\n"], '', (string) $modelo['nome_original']) . '"');
-    header('Content-Length: ' . filesize($p));
-    readfile($p);
     exit;
 }
 
@@ -109,20 +117,10 @@ if (metodo_post()) {
             flash('sucesso', 'Modelo criado. Arraste as caixas de texto para a posição certa e escreva o texto com os campos.');
             redirecionar(url('admin/modelos.php') . '?id=' . $novo);
         }
-        if ($acao === 'enviar') {
-            $novo = modelo_salvar_upload($_FILES['modelo'] ?? [], (string) ($_POST['nome'] ?? ''), (string) ($_POST['cursos'] ?? ''),
-                !empty($_POST['padrao']) || !$pdo->query('SELECT COUNT(*) FROM modelos_certificado')->fetchColumn());
-            auditar('modelo_enviado', "Modelo #{$novo} (Word) cadastrado");
-            flash('sucesso', 'Modelo cadastrado. Confira de onde vem cada campo e gere uma prévia.');
-            redirecionar(url('admin/modelos.php') . '?id=' . $novo);
-        }
         if ($modelo && $acao === 'salvar') {
-            $layout = null;
-            if ($visual) {
-                $layout = json_decode((string) ($_POST['layout'] ?? ''), true);
-                if (!is_array($layout)) {
-                    throw new ValidacaoException(['layout' => 'Não foi possível ler o modelo editado. Recarregue a página e tente novamente.']);
-                }
+            $layout = json_decode((string) ($_POST['layout'] ?? ''), true);
+            if (!is_array($layout)) {
+                throw new ValidacaoException(['layout' => 'Não foi possível ler o modelo editado. Recarregue a página e tente novamente.']);
             }
             $padrao = !empty($_POST['padrao']);
             if ($padrao) {
@@ -130,14 +128,9 @@ if (metodo_post()) {
             }
             $pdo->prepare('UPDATE modelos_certificado SET nome = ?, cursos = ?, padrao = ? WHERE id = ?')
                 ->execute([mb_substr(trim((string) ($_POST['nome'] ?? '')) ?: $modelo['nome'], 0, 150), cursos_limpar((string) ($_POST['cursos'] ?? '')), $padrao ? 1 : 0, $id]);
-            if ($visual) {
-                modelo_salvar_layout($modelo, $layout, $lerMapa(json_decode((string) $modelo['campos'], true) ?: []));
-            } else {
-                $mapa = $lerMapa(json_decode((string) $modelo['campos'], true) ?: []);
-                $pdo->prepare('UPDATE modelos_certificado SET mapeamento = ? WHERE id = ?')->execute([json_encode($mapa, JSON_UNESCAPED_UNICODE), $id]);
-            }
+            modelo_salvar_layout($modelo, $layout, $lerMapa(json_decode((string) $modelo['campos'], true) ?: []));
             auditar('modelo_editado', "Modelo #{$id} atualizado");
-            flash('sucesso', 'Modelo salvo.' . ($visual ? ' Use “Ver prévia em PDF” para conferir o resultado final.' : ''));
+            flash('sucesso', 'Modelo salvo. Use “Ver prévia em PDF” para conferir o resultado final.');
             redirecionar(url('admin/modelos.php') . '?id=' . $id . (isset($_POST['pagina']) ? '&pagina=' . (int) $_POST['pagina'] : ''));
         }
         if ($visual && $acao === 'fundo') {
@@ -175,22 +168,6 @@ if (metodo_post()) {
             flash('sucesso', 'Imagem incluída na página ' . ($pagina + 1) . '. Ajuste a posição e o tamanho arrastando no editor e clique em Salvar modelo.');
             redirecionar(url('admin/modelos.php') . '?id=' . $id . '&pagina=' . $pagina);
         }
-        if ($modelo && !$visual && $acao === 'substituir') {
-            $tmp = modelo_salvar_upload($_FILES['modelo'] ?? [], $modelo['nome'], (string) $modelo['cursos'], false);
-            $novo = modelo_buscar($tmp);
-            $antigo = json_decode((string) $modelo['mapeamento'], true) ?: [];
-            $mapa = json_decode((string) $novo['mapeamento'], true) ?: [];
-            foreach ($mapa as $k => $v) {
-                $mapa[$k] = $antigo[$k] ?? $v;
-            }
-            $pdo->prepare('UPDATE modelos_certificado SET arquivo = ?, nome_original = ?, campos = ?, mapeamento = ? WHERE id = ?')
-                ->execute([$novo['arquivo'], $novo['nome_original'], $novo['campos'], json_encode($mapa, JSON_UNESCAPED_UNICODE), $id]);
-            $pdo->prepare('DELETE FROM modelos_certificado WHERE id = ?')->execute([$tmp]);
-            @unlink(modelos_pasta() . DIRECTORY_SEPARATOR . $modelo['arquivo']);
-            auditar('modelo_editado', "Modelo #{$id}: arquivo substituído");
-            flash('sucesso', 'Arquivo do modelo substituído. O mapeamento dos campos foi mantido.');
-            redirecionar(url('admin/modelos.php') . '?id=' . $id);
-        }
         if ($modelo && $acao === 'excluir') {
             modelo_excluir($modelo);
             auditar('modelo_excluido', "Modelo #{$id} ({$modelo['nome']}) excluído");
@@ -207,10 +184,28 @@ if (metodo_post()) {
 $modelos = modelos_listar();
 $diag = emissao_diagnostico();
 $cursos = $pdo->query('SELECT codigo, nome FROM cursos ORDER BY nome')->fetchAll();
-$temSesi = (bool) array_filter($modelos, static fn ($m) => $m['nome_original'] === 'Modelo_Cerficado_-_Mala_Direta_2026' && $m['tipo'] === 'visual');
+$temSesi = (bool) array_filter($modelos, static fn ($m) => $m['nome_original'] === 'Modelo_Cerficado_-_Mala_Direta_2026');
 $titulo = $modelo ? 'Modelo: ' . $modelo['nome'] : 'Modelos de certificado';
 $areaAdmin = true;
-$scripts = $visual ? ['admin.js', 'editor-modelo.js'] : ['admin.js'];
+$scripts = $visual ? ['admin.js', 'editor-modelo.js', 'pdf-fundo.module.js'] : ['admin.js', 'pdf-fundo.module.js'];
+$baseUrl = static fn (string $k): string => url('admin/modelos.php') . '?modelo_base=' . $k;
+$cardBase = static function (bool $compacto = false) use ($baseUrl): void { ?>
+    <div class="modelos-base<?= $compacto ? ' compacto' : '' ?>">
+        <div class="modelos-base-topo">
+            <span class="modelos-base-icone" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
+            <div>
+                <strong>Modelo template base</strong>
+                <span>Baixe a arte do SESI sem textos, edite (Canva, Word, Illustrator…) e envie de volta em PDF, JPG ou PNG.</span>
+            </div>
+        </div>
+        <ul class="modelos-base-lista">
+            <li><a href="<?= e($baseUrl('arte-pdf')) ?>"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i><span><strong>Arte base em PDF</strong><small>2 páginas, A4 paisagem, sem textos</small></span></a></li>
+            <li><a href="<?= e($baseUrl('pagina-1')) ?>"><i class="fa-solid fa-file-image" aria-hidden="true"></i><span><strong>Página 1 em JPG</strong><small>Certificado · alta resolução</small></span></a></li>
+            <li><a href="<?= e($baseUrl('pagina-2')) ?>"><i class="fa-solid fa-file-image" aria-hidden="true"></i><span><strong>Página 2 em JPG</strong><small>Conteúdo programático · alta resolução</small></span></a></li>
+            <li><a href="<?= e($baseUrl('exemplo')) ?>"><i class="fa-solid fa-file-circle-check" aria-hidden="true"></i><span><strong>Exemplo preenchido (PDF)</strong><small>Mostra onde cada dado aparece</small></span></a></li>
+        </ul>
+    </div>
+<?php };
 require BASE_PATH . '/includes/header.php';
 
 /** Tabela "De onde vem cada campo". */
@@ -294,16 +289,15 @@ $tabelaMapa = static function (array $campos, array $mapa, array $exemplos, bool
             <h2>Modelos cadastrados</h2>
             <?php if (!$modelos): ?><p class="vazio">Nenhum modelo ainda.</p><?php endif; ?>
             <ul class="lista-modelos">
-                <?php foreach ($modelos as $m): $nCampos = count(json_decode((string) $m['campos'], true) ?: []); $mv = $m['tipo'] === 'visual'; ?>
+                <?php foreach ($modelos as $m): $nCampos = count(json_decode((string) $m['campos'], true) ?: []); ?>
                     <li>
                         <a href="<?= e(url('admin/modelos.php') . '?id=' . (int) $m['id']) ?>">
-                            <span class="modelo-icone <?= $mv ? 'visual' : '' ?>" aria-hidden="true"><?= $mv ? 'PDF' : 'W' ?></span>
+                            <span class="modelo-icone visual" aria-hidden="true">PDF</span>
                             <span class="modelo-info">
                                 <strong><?= e($m['nome']) ?></strong>
-                                <span><?= $mv ? 'Modelo visual' : 'Word (.docx)' ?> · <?= $nCampos ?> campos · <?= $m['cursos'] ? 'Cursos: ' . e(str_replace(',', ', ', $m['cursos'])) : 'Todos os cursos' ?></span>
+                                <span>Modelo visual · <?= $nCampos ?> campos · <?= $m['cursos'] ? 'Cursos: ' . e(str_replace(',', ', ', $m['cursos'])) : 'Todos os cursos' ?></span>
                             </span>
                             <?php if ($m['padrao']): ?><span class="selo selo-ok">Padrão</span><?php endif; ?>
-                            <?php if (!$mv && !$diag['docx']): ?><span class="selo selo-pendente" title="Este servidor não tem LibreOffice">Sem conversor</span><?php endif; ?>
                         </a>
                     </li>
                 <?php endforeach; ?>
@@ -312,17 +306,14 @@ $tabelaMapa = static function (array $campos, array $mapa, array $exemplos, bool
 
         <section class="card">
             <h2>Novo modelo</h2>
-            <div class="abas-tipo" role="tablist">
-                <button type="button" role="tab" aria-selected="true" data-aba="aba-visual">Modelo visual <span class="selo selo-ok">Qualquer hospedagem</span></button>
-                <button type="button" role="tab" aria-selected="false" data-aba="aba-word">Word (.docx)</button>
-            </div>
-
+            <p class="texto-pequeno">Envie a arte do certificado <strong>sem os textos que mudam</strong> (nome, curso, datas). Depois você posiciona os campos no editor.</p>
+            <?php $cardBase(); ?>
             <form method="post" enctype="multipart/form-data" data-carregando id="aba-visual">
                 <?= csrf_campo() ?><input type="hidden" name="acao" value="criar_visual">
                 <div class="campo">
-                    <label for="v-fundos">Arte do certificado (JPG ou PNG) — uma imagem por página</label>
-                    <input type="file" id="v-fundos" name="fundos[]" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple required>
-                    <p class="ajuda">No Word: apague os textos variáveis, salve como PDF e converta em imagem (ou exporte a arte em alta resolução). Ideal: 300 dpi (A4 = 3508 × 2480 pixels).</p>
+                    <label for="v-fundos">Arte do certificado: <strong>PDF</strong>, JPG ou PNG</label>
+                    <input type="file" id="v-fundos" name="fundos[]" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple required data-aceita-pdf>
+                    <p class="ajuda" data-pdf-status>PDF: cada página vira uma página do modelo (até 10), convertida aqui no navegador. Imagens: uma por página. Ideal: A4 em 300 dpi (3508 × 2480 pixels).</p>
                 </div>
                 <div class="campo"><label for="v-nome">Nome do modelo</label><input type="text" id="v-nome" name="nome" maxlength="150" placeholder="Ex.: Certificado NR-35"></div>
                 <div class="campo">
@@ -334,21 +325,6 @@ $tabelaMapa = static function (array $campos, array $mapa, array $exemplos, bool
                 <?php if (!$diag['gd']): ?><p class="texto-pequeno txt-erro espaco-topo">Habilite a extensão GD do PHP para receber imagens.</p><?php endif; ?>
             </form>
 
-            <form method="post" enctype="multipart/form-data" data-carregando id="aba-word" hidden>
-                <?= csrf_campo() ?><input type="hidden" name="acao" value="enviar">
-                <?php if (!$diag['docx']): ?>
-                    <div class="alerta alerta-aviso"><span class="alerta-icone" aria-hidden="true">!</span>
-                        <p>Este servidor não tem o LibreOffice<?= function_exists('proc_open') ? '' : ' (e a função proc_open está desativada)' ?>: modelos do Word não poderão gerar PDF aqui. Em hospedagens como a Hostinger, use o <strong>modelo visual</strong>.</p></div>
-                <?php endif; ?>
-                <div class="campo">
-                    <label for="m-arq">Arquivo do Word (.docx)</label>
-                    <input type="file" id="m-arq" name="modelo" accept=".docx" required>
-                </div>
-                <div class="campo"><label for="m-nome">Nome do modelo</label><input type="text" id="m-nome" name="nome" maxlength="150"></div>
-                <div class="campo"><label for="m-cursos">Usar para os cursos (opcional)</label><input type="text" id="m-cursos" name="cursos" maxlength="500" list="lista-cursos"></div>
-                <label class="check-inline espaco-baixo"><input type="checkbox" name="padrao" value="1"> Modelo padrão</label>
-                <button type="submit" class="btn btn-secundario btn-bloco"><i class="fa-solid fa-file-word" aria-hidden="true"></i><span>Enviar modelo do Word</span></button>
-            </form>
         </section>
     </div>
     <datalist id="lista-cursos"><?php foreach ($cursos as $c): ?><option value="<?= e($c['codigo']) ?>"><?= e($c['nome']) ?></option><?php endforeach; ?></datalist>
@@ -369,28 +345,22 @@ $tabelaMapa = static function (array $campos, array $mapa, array $exemplos, bool
     <div class="cabecalho-pagina">
         <div>
             <h1><?= e($modelo['nome']) ?> <?php if ($modelo['padrao']): ?><span class="selo selo-ok">Padrão</span><?php endif; ?></h1>
-            <p><?= $visual ? 'Modelo visual · gera o PDF no próprio sistema (qualquer hospedagem)' : 'Word: ' . e($modelo['nome_original']) ?> · <?= count($campos) ?> campos</p>
+            <p>Modelo visual · gera o PDF no próprio sistema (qualquer hospedagem) · <?= count($campos) ?> campos</p>
         </div>
         <div class="acoes-cabecalho">
-            <?php if (!$visual): ?><a class="btn btn-claro" href="<?= e(url('admin/modelos.php') . '?id=' . (int) $id . '&baixar=1') ?>"><i class="fa-solid fa-file-word" aria-hidden="true"></i><span>Baixar .docx</span></a><?php endif; ?>
-            <?php if ($visual || $diag['docx']): ?>
-                <a class="btn btn-destaque" target="_blank" rel="noopener" href="<?= e(url('admin/modelos.php') . '?id=' . (int) $id . '&previa=1') ?>">
-                    <i class="fa-solid fa-eye" aria-hidden="true"></i>
-                    <span>Ver prévia em PDF</span>
-                </a>
-            <?php endif; ?>
+            <a class="btn btn-destaque" target="_blank" rel="noopener" href="<?= e(url('admin/modelos.php') . '?id=' . (int) $id . '&previa=1') ?>">
+                <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                <span>Ver prévia em PDF</span>
+            </a>
         </div>
     </div>
-    <?php if (!$visual && !$diag['docx']): ?>
-        <div class="alerta alerta-aviso" role="status"><span class="alerta-icone" aria-hidden="true">!</span><p>Este servidor não consegue converter modelos do Word (LibreOffice indisponível). Para gerar aqui, crie um <a href="<?= e(url('admin/modelos.php')) ?>">modelo visual</a>.</p></div>
-    <?php endif; ?>
 
-    <?php if ($visual && modelo_sem_assinatura_responsavel($modelo)): ?>
+    <?php if ($visual && (modelo_sem_assinatura_responsavel($modelo) || !modelo_tem_responsavel_padrao($modelo))): ?>
         <section class="card destaque-sesi">
             <div class="destaque-sesi-texto">
                 <span class="selo selo-info"><i class="fa-solid fa-signature" aria-hidden="true"></i> Assinatura padrão</span>
                 <h2>Responsável técnico: Paulo Cézar Santos Silva Júnior</h2>
-                <p>A página 1 ainda não tem assinatura. Inclua a assinatura padrão do responsável técnico, com nome, titulação (Técnico de Segurança do Trabalho) e registro (MTE 19901/BA). Tudo continua editável depois.</p>
+                <p>Coloque na página 1 a assinatura padrão do responsável técnico, com nome, titulação (Técnico de Segurança do Trabalho) e registro (MTE 19901/BA).<?= modelo_sem_assinatura_responsavel($modelo) ? '' : ' A imagem que está hoje sobre a linha do responsável será substituída.' ?> Tudo continua editável depois.</p>
             </div>
             <form method="post">
                 <?= csrf_campo() ?><input type="hidden" name="acao" value="responsavel">
@@ -420,6 +390,7 @@ $tabelaMapa = static function (array $campos, array $mapa, array $exemplos, bool
             $layout = modelo_layout($modelo);
             $fundosUrl = [];
             $fundosUrl[IMAGEM_ASSINATURA_INSTRUTOR] = asset('img/assinatura-exemplo.png');
+            $fundosUrl[IMAGEM_SELO_VALIDACAO] = asset('img/selo-validacao-exemplo.png');
             foreach (array_merge(modelo_fundos($modelo), modelo_imagens($modelo)) as $f) {
                 $fundosUrl[$f] = url('admin/modelos.php') . '?id=' . (int) $id . '&fundo=' . rawurlencode($f);
             }
@@ -553,10 +524,15 @@ $tabelaMapa = static function (array $campos, array $mapa, array $exemplos, bool
                     </button>
                 </form>
                 <p class="texto-pequeno espaco-topo">Dica: fotografe a assinatura em papel branco, com caneta azul ou preta e boa luz. Uma imagem PNG com fundo transparente também funciona.</p>
+                <form method="post" class="espaco-topo" data-confirmar="Usar a assinatura padrão do responsável técnico?" data-confirmar-texto="A assinatura de Paulo Cézar Santos Silva Júnior vai para a linha do responsável na página 1, substituindo a imagem que estiver ali." data-confirmar-ok="Sim, usar assinatura padrão">
+                    <?= csrf_campo() ?><input type="hidden" name="acao" value="responsavel">
+                    <button type="submit" class="btn btn-claro"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span>Usar assinatura padrão (Paulo Cézar)</span></button>
+                </form>
             </section>
             <section class="card">
                 <h2>Imagem de fundo</h2>
-                <p class="texto-pequeno">Troque a arte de uma página ou acrescente uma página nova (ex.: conteúdo programático). JPG ou PNG.</p>
+                <p class="texto-pequeno">Troque a arte de uma página ou acrescente uma página nova. Aceita <strong>PDF</strong>, JPG ou PNG: de um PDF com várias páginas, é usada a página de mesmo número.</p>
+                <?php $cardBase(true); ?>
                 <form method="post" enctype="multipart/form-data" data-carregando class="form-fundo">
                     <?= csrf_campo() ?><input type="hidden" name="acao" value="fundo">
                     <div class="grade-campos">
@@ -567,19 +543,10 @@ $tabelaMapa = static function (array $campos, array $mapa, array $exemplos, bool
                                 <?php if (count($layout['paginas']) < 10): ?><option value="<?= count($layout['paginas']) ?>">Adicionar página <?= count($layout['paginas']) + 1 ?></option><?php endif; ?>
                             </select>
                         </div>
-                        <div class="campo"><label for="f-arq">Imagem</label><input type="file" id="f-arq" name="fundo" accept=".jpg,.jpeg,.png" required></div>
+                        <div class="campo"><label for="f-arq">Arte (PDF, JPG ou PNG)</label><input type="file" id="f-arq" name="fundo" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required data-aceita-pdf data-pagina-de="f-pagina"></div>
                     </div>
-                    <button type="submit" class="btn btn-secundario"><i class="fa-solid fa-image" aria-hidden="true"></i><span>Enviar imagem</span></button>
-                </form>
-            </section>
-        <?php else: ?>
-            <section class="card">
-                <h2>Substituir o arquivo do Word</h2>
-                <p class="texto-pequeno">Alterou o layout? Envie a nova versão: o mapeamento dos campos é mantido.</p>
-                <form method="post" enctype="multipart/form-data" data-carregando>
-                    <?= csrf_campo() ?><input type="hidden" name="acao" value="substituir">
-                    <div class="campo"><input type="file" name="modelo" accept=".docx" required aria-label="Novo arquivo .docx"></div>
-                    <button type="submit" class="btn btn-secundario"><i class="fa-solid fa-file-arrow-up" aria-hidden="true"></i><span>Substituir arquivo</span></button>
+                    <p class="ajuda" data-pdf-status></p>
+                    <button type="submit" class="btn btn-secundario"><i class="fa-solid fa-image" aria-hidden="true"></i><span>Enviar arte</span></button>
                 </form>
             </section>
         <?php endif; ?>

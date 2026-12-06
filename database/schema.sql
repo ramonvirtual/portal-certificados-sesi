@@ -3,6 +3,8 @@
 -- Execute: mysql -u root -p < database/schema.sql
 -- =====================================================================
 
+SET NAMES utf8mb4; -- textos com acento corretos em qualquer cliente (phpMyAdmin, linha de comando)
+
 CREATE DATABASE IF NOT EXISTS portal_certificados_sesi
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -60,6 +62,15 @@ CREATE TABLE IF NOT EXISTS certificados (
   gerado_em         DATETIME     NULL     COMMENT 'Última geração automática do PDF',
   email_enviado_em  DATETIME     NULL     COMMENT 'Último envio do certificado por e-mail',
   email_envios      INT UNSIGNED NOT NULL DEFAULT 0,
+  codigo_validacao  VARCHAR(40)  NULL     COMMENT 'Código público de validação (aleatório, permanente)',
+  data_validacao    DATETIME     NULL     COMMENT 'Quando o código de validação foi gerado',
+  status_validacao  ENUM('valido','cancelado') NOT NULL DEFAULT 'valido',
+  hash_pdf          CHAR(64)     NULL     COMMENT 'SHA-256 do PDF final (integridade)',
+  hash_em           DATETIME     NULL,
+  validacao_no_pdf  TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '1 = o PDF atual traz o código e o QR Code',
+  cancelado_em      DATETIME     NULL,
+  cancelado_por     INT UNSIGNED NULL     COMMENT 'Administrador que cancelou',
+  cancelamento_motivo VARCHAR(500) NULL,
   created_at        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -73,7 +84,9 @@ CREATE TABLE IF NOT EXISTS certificados (
   KEY idx_certificados_curso_turma (curso, turma),
   KEY idx_certificados_turma (turma),
   KEY idx_certificados_cpf_curso_turma (cpf, curso, turma),
-  KEY idx_certificados_matricula (matricula)
+  KEY idx_certificados_matricula (matricula),
+  UNIQUE KEY uq_certificados_codigo_validacao (codigo_validacao),
+  KEY idx_certificados_status_validacao (status_validacao)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -260,16 +273,16 @@ CREATE TABLE IF NOT EXISTS suporte_anexos (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- Emissão automática: modelos .docx, tarefas em lote (gerar / enviar)
+-- Emissão automática: modelos visuais, tarefas em lote (gerar / enviar)
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS modelos_certificado (
   id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
   nome          VARCHAR(150) NOT NULL,
-  tipo          ENUM('visual','docx') NOT NULL DEFAULT 'docx' COMMENT 'visual = PHP puro (qualquer hospedagem); docx = Word + LibreOffice',
+  tipo          ENUM('visual','docx') NOT NULL DEFAULT 'visual' COMMENT 'visual = arte + campos, PDF em PHP puro; docx = formato antigo do Word, não é mais usado',
   layout        MEDIUMTEXT   NULL     COMMENT 'JSON do modelo visual: fundos e caixas de texto',
   arquivo       VARCHAR(80)  NOT NULL COMMENT 'Nome aleatório na pasta MODELOS_PATH',
   nome_original VARCHAR(255) NOT NULL,
-  campos        TEXT         NOT NULL COMMENT 'JSON: campos encontrados no Word',
+  campos        TEXT         NOT NULL COMMENT 'JSON: campos usados no modelo',
   mapeamento    TEXT         NOT NULL COMMENT 'JSON: campo -> origem do valor',
   cursos        VARCHAR(500) NULL     COMMENT 'Códigos de curso que usam este modelo (separados por vírgula)',
   padrao        TINYINT(1)   NOT NULL DEFAULT 0,
@@ -314,3 +327,31 @@ CREATE TABLE IF NOT EXISTS tarefa_itens (
 -- CREATE USER IF NOT EXISTS 'portal_sesi'@'localhost' IDENTIFIED BY 'TROQUE_ESTA_SENHA';
 -- GRANT SELECT, INSERT, UPDATE, DELETE ON portal_certificados_sesi.* TO 'portal_sesi'@'localhost';
 -- FLUSH PRIVILEGES;
+
+-- Validação de autenticidade (consultas públicas e histórico de cada certificado)
+CREATE TABLE IF NOT EXISTS validacao_consultas (
+  id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  codigo          VARCHAR(40)  NOT NULL COMMENT 'Código consultado (normalizado)',
+  certificado_id  INT UNSIGNED NULL,
+  resultado       ENUM('valido','cancelado','nao_encontrado','invalido') NOT NULL,
+  origem          ENUM('qrcode','digitado') NOT NULL DEFAULT 'digitado',
+  consultado_em   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_valcons_data (consultado_em),
+  KEY idx_valcons_cert (certificado_id),
+  KEY idx_valcons_codigo (codigo),
+  KEY idx_valcons_resultado (resultado),
+  CONSTRAINT fk_valcons_cert FOREIGN KEY (certificado_id) REFERENCES certificados (id) ON DELETE SET NULL
+) ENGINE=InnoDB COMMENT='Consultas públicas de validação (sem IP; retenção em VALIDACAO_RETENCAO_DIAS)';
+
+CREATE TABLE IF NOT EXISTS validacao_eventos (
+  id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  certificado_id  INT UNSIGNED NOT NULL,
+  acao            ENUM('codigo_gerado','pdf_emitido','cancelado','reativado') NOT NULL,
+  detalhe         VARCHAR(500) NULL,
+  admin_id        INT UNSIGNED NULL,
+  criado_em       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_valev_cert (certificado_id, criado_em),
+  CONSTRAINT fk_valev_cert FOREIGN KEY (certificado_id) REFERENCES certificados (id) ON DELETE CASCADE
+) ENGINE=InnoDB COMMENT='Histórico de cada certificado: código, emissão, cancelamento e reativação';

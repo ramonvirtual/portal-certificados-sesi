@@ -7,6 +7,8 @@
 -- ---------------------------------------------------------------------
 -- Suporte: solicitações dos participantes e respostas da equipe
 -- ---------------------------------------------------------------------
+SET NAMES utf8mb4; -- textos com acento corretos em qualquer cliente (phpMyAdmin, linha de comando)
+
 CREATE TABLE IF NOT EXISTS suporte_chamados (
   id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
   protocolo      VARCHAR(20)  NULL,

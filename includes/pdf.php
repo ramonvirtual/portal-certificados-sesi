@@ -208,6 +208,8 @@ final class PdfDocumento
     private array $fontes = [];
     /** @var array<string,array{nome:string,arquivo:string}> */
     private array $imagens = [];
+    /** @var array<int,array<int,array{0:float,1:float,2:float,3:float,4:string}>> */
+    private array $links = [];
 
     public function __construct(public readonly float $largura, public readonly float $altura, private string $titulo = '')
     {
@@ -242,6 +244,28 @@ final class PdfDocumento
             $this->imagens[$chave] = ['nome' => 'Im' . (count($this->imagens) + 1), 'arquivo' => $arquivo, 'info' => $info];
         }
         $this->paginas[$this->atual] .= sprintf("q %.3F 0 0 %.3F %.3F %.3F cm /%s Do Q\n", $l, $a, $x, $this->altura - $y - $a, $this->imagens[$chave]['nome']);
+    }
+
+    /** Retângulos preenchidos [[x, y, largura, altura], ...] (y a partir do topo), em uma cor RGB 0..1. */
+    public function retangulos(array $rets, array $cor): void
+    {
+        if (!$rets) {
+            return;
+        }
+        $s = sprintf("q %.3F %.3F %.3F rg\n", $cor[0], $cor[1], $cor[2]);
+        foreach ($rets as [$x, $y, $l, $a]) {
+            $s .= sprintf("%.3F %.3F %.3F %.3F re\n", $x, $this->altura - $y - $a, $l, $a);
+        }
+        $this->paginas[$this->atual] .= $s . "f Q\n";
+    }
+
+    /** Área clicável que abre um endereço (ex.: o QR Code leva à página de validação). */
+    public function link(float $x, float $y, float $l, float $a, string $url): void
+    {
+        if (!preg_match('#^https?://#i', $url)) {
+            return;
+        }
+        $this->links[$this->atual][] = [$x, $this->altura - $y - $a, $x + $l, $this->altura - $y, $url];
     }
 
     /** Escreve um trecho de texto (UTF-8) com a linha de base em (x, y), y medido a partir do topo. */
@@ -317,10 +341,15 @@ final class PdfDocumento
         $recursos = '<< /ProcSet [/PDF /Text /ImageC /ImageB]' . ($recFontes ? ' /Font << ' . $recFontes . '>>' : '') . ($recImagens ? ' /XObject << ' . $recImagens . '>>' : '') . ' >>';
 
         $kids = [];
-        foreach ($this->paginas as $conteudo) {
+        foreach ($this->paginas as $n => $conteudo) {
             $c = $stream($conteudo);
-            $kids[] = $novo(sprintf('<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2F %.2F] /Resources %s /Contents %d 0 R >>',
-                $raizPaginas, $this->largura, $this->altura, $recursos, $c));
+            $annots = '';
+            foreach ($this->links[$n] ?? [] as [$x1, $y1, $x2, $y2, $url]) {
+                $u = strtr($url, ['\\' => '\\\\', '(' => '\\(', ')' => '\\)']);
+                $annots .= $novo(sprintf('<< /Type /Annot /Subtype /Link /Rect [%.2F %.2F %.2F %.2F] /Border [0 0 0] /A << /S /URI /URI (%s) >> >>', $x1, $y1, $x2, $y2, $u)) . ' 0 R ';
+            }
+            $kids[] = $novo(sprintf('<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2F %.2F] /Resources %s /Contents %d 0 R%s >>',
+                $raizPaginas, $this->largura, $this->altura, $recursos, $c, $annots !== '' ? ' /Annots [' . $annots . ']' : ''));
         }
         $obj[$raizPaginas - 1] = '<< /Type /Pages /Kids [' . implode(' ', array_map(static fn ($k) => $k . ' 0 R', $kids)) . '] /Count ' . count($kids) . ' >>';
         $obj[$catalogo - 1] = '<< /Type /Catalog /Pages ' . $raizPaginas . ' 0 R /PageLayout /SinglePage >>';

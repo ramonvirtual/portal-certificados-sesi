@@ -47,7 +47,7 @@ A estrutura pedida foi mantida com um ajuste de segurança: os arquivos acessív
 
 ## 2. Requisitos
 
-> Emissão automática de certificados: o **modelo visual** funciona em qualquer hospedagem, sem instalar nada. O LibreOffice só é necessário para modelos do Word — veja a seção 5.4.
+> Emissão automática de certificados: o **modelo visual** funciona em qualquer hospedagem, sem instalar nada (nem LibreOffice, nem Ghostscript). Veja a seção 5.4.
 
 
 - PHP **8.2+** com extensões `pdo_mysql`, `mbstring`, `openssl`, `curl`, `json`, `fileinfo` (recomendado: `intl`)
@@ -343,14 +343,21 @@ azul `#0F4194` e verde `#50B032`, com variações definidas no início de `publi
 Menu **Emissão**. O sistema preenche o modelo com os dados de cada aluno, gera o PDF, salva na pasta
 `CERTIFICADOS_PATH\<curso>\<turma>\Certificado - Nome do Aluno.pdf`, vincula ao aluno e envia por e-mail com o PDF anexado.
 
-### Dois tipos de modelo
+### O modelo do certificado
 
-| | **Modelo visual** (recomendado) | **Modelo do Word (.docx)** |
-|---|---|---|
-| Onde funciona | **Qualquer hospedagem** (Hostinger, cPanel, XAMPP) | Só onde o LibreOffice puder ser instalado (seu PC, VPS) |
-| Como gera o PDF | PHP puro (`includes/pdf.php`), ~2 ms por certificado | LibreOffice, ~0,5 s por certificado |
-| Arte | Imagem de fundo (JPG/PNG) + caixas de texto no editor | O próprio .docx com campos «CAMPO» |
-| Requisitos | Extensões `zlib`, `mbstring`, `gd` (padrão em todas as hospedagens) | LibreOffice + `proc_open` liberado + `zip` |
+O sistema usa só o **modelo visual**: a arte do certificado como fundo + caixas de texto com os campos, posicionadas no editor.
+O PDF é gerado em PHP puro (`includes/pdf.php`, ~2 ms por certificado) e funciona em **qualquer hospedagem** (Hostinger,
+cPanel, XAMPP). Requisitos: extensões `zlib`, `mbstring` e `gd` (padrão em todas as hospedagens).
+O formato Word (.docx) foi retirado: ele dependia do LibreOffice, que não existe na Hostinger.
+
+**A arte pode ser enviada em PDF, JPG ou PNG.** O PDF é convertido em imagem de alta resolução (A4 a 300 dpi) **no próprio
+navegador**, com o PDF.js (Mozilla, Apache 2.0, em `public/assets/vendor/pdfjs`), antes do envio — o servidor recebe só imagens.
+Cada página do PDF vira uma página do modelo (até 10).
+
+**Modelo template base:** em Modelos (quadro *Novo modelo* e quadro *Imagem de fundo* do editor) há downloads prontos:
+*Arte base em PDF* (2 páginas, sem textos), *Página 1 em JPG*, *Página 2 em JPG* e *Exemplo preenchido (PDF)*.
+Os mesmos arquivos estão em `modelos_exemplo/templates-base/`. Edite a arte (Canva, Word, Illustrator…), salve em PDF ou
+imagem e envie de volta.
 
 **Comece pelo modelo SESI pronto:** Emissão → Modelos → **Instalar modelo SESI**. Ele traz a arte do
 *Modelo_Cerficado_-_Mala_Direta_2026* (2 páginas) com todos os campos já posicionados. Depois só falta dizer de onde vêm
@@ -365,15 +372,14 @@ escaneamento (JPG/PNG). O sistema remove o fundo branco do papel, corta as sobra
 de assinatura do responsável; depois é só arrastar/redimensionar e salvar. No PDF a assinatura fica com fundo
 transparente, por cima da arte. Para assinaturas diferentes por curso, crie um modelo por curso (campo *Usar para os cursos*).
 
-**Arte nova:** no Word, apague os textos variáveis, salve como PDF e converta em imagem (300 dpi, A4 = 3508 × 2480 px).
-Em Modelos → Modelo visual, envie a imagem (uma por página) e posicione as caixas.
+**Arte nova:** baixe o *Modelo template base*, edite sem os textos que mudam (nome, curso, datas), salve em PDF (ou JPG/PNG)
+e envie em Modelos → *Novo modelo*. Depois posicione as caixas de texto no editor.
 
 ### Instalação
 1. Rode no phpMyAdmin, nesta ordem: `database/atualizacao-emissao.sql` (se ainda não rodou) e `database/atualizacao-modelo-visual.sql`.
    Instalações novas usam só o `schema.sql`.
 2. Crie a pasta privada dos modelos (fora de `public/`) e informe no `.env`: `MODELOS_PATH=C:\SESI\modelos_certificados`
    (Hostinger: algo como `/home/u123456789/modelos_certificados`).
-3. Opcional, só para modelos do Word: instale o LibreOffice; se estiver fora do lugar padrão, informe `LIBREOFFICE_PATH=`.
 
 ### Uso
 1. Cadastre os alunos: **Importar CSV** (colunas extras como `POLO` ficam disponíveis para o modelo) ou **Novo participante**
@@ -436,6 +442,63 @@ cadastre um acesso para cada pessoa da equipe e **desative o administrador padr�
 sem editar o `.env` — útil ao mudar do XAMPP para a Hostinger. O caminho é testado (existe, permite gravar, fica fora de `public/`),
 pode criar a pasta e copiar os arquivos da pasta antiga, e a alteração exige a senha do administrador e fica na auditoria.
 O valor salvo no painel vale mais que o `.env`; o botão *Usar o .env* volta ao padrão.
+
+## 5.7 Validação de autenticidade (código + QR Code)
+
+Cada certificado recebe um **código de validação único e permanente**, por exemplo `RSC-SESI-2026-A8F92C71B5D3` (prefixo + ano + 12 caracteres hexadecimais gerados com `random_bytes()`).
+O código e um **QR Code** são impressos de forma discreta no rodapé da página 1, com o texto *"Valide a autenticidade deste certificado"* e o endereço do portal.
+Quem recebe o certificado abre `https://SEU-DOMINIO/validar.php`, digita o código ou aponta a câmera para o QR Code, e vê se ele é **válido** ou **cancelado**.
+
+**Instalação em um banco que já existe** (faça backup antes):
+
+```
+mysqldump -u USUARIO -p portal_certificados_sesi > backup-antes-validacao.sql
+mysql -u USUARIO -p portal_certificados_sesi < database/atualizacao-validacao.sql
+```
+
+O script só **acrescenta** colunas e tabelas. Não apaga nem altera dados, e pode ser executado mais de uma vez.
+Para desfazer: `database/reverter-validacao.sql`. Na Hostinger, importe o arquivo pelo phpMyAdmin.
+
+**Configuração.** Use o painel › *Validação de certificados* › *Configurações*. Os valores iniciais podem ficar no `.env` (`VALIDACAO_*`):
+
+- **Endereço público:** vai impresso no QR Code. Use o domínio definitivo, com https, antes de emitir.
+  Em branco, o sistema usa `APP_URL/validar.php`. O endereço não é gravado em cada certificado, é montado a partir da configuração.
+  Assim, uma mudança de domínio vale para os PDFs emitidos depois dela; para os anteriores, mantenha um redirecionamento do domínio antigo.
+- **Prefixo:** exemplo `RSC-SESI`. Mudar o prefixo não altera códigos já emitidos.
+- **QR Code ligado/desligado.**
+- **Download público ligado/desligado:** quando ligado, o botão "Visualizar/Baixar" aparece no resultado válido.
+- **Instituição e texto institucional** exibidos na validação.
+
+**Emissão.** A geração individual, o lote e o envio por e-mail funcionam como antes; o PDF apenas passa a trazer o selo.
+No editor do modelo, o *Selo de validação* aparece como uma caixa que pode ser movida e redimensionada, mas não removida.
+Ao gerar, o sistema grava o **SHA-256** do PDF final. Reemitir mantém o mesmo código.
+
+**Certificados anteriores.** O botão *Gerar códigos dos anteriores*, ou o comando `php bin/validacao-codigos.php`, cria os códigos e registra o SHA-256 dos PDFs existentes, **sem modificar nenhum PDF**.
+Para ter o QR Code impresso, reemita o certificado pelo painel. Isso exige uma ação do administrador.
+
+**Cancelamento.** O registro nunca é excluído. O administrador informa o motivo e confirma com a senha, e o sistema grava a data e o responsável.
+A validação pública passa a mostrar *Certificado cancelado* (selo vermelho), sem dados do participante e sem download.
+Um certificado cancelado também deixa de ser baixado no portal, regerado ou enviado por e-mail. A ação pode ser revertida com *Reativar*.
+
+**Integridade.** Um código válido confirma que o certificado existe na base. Ele não prova que um arquivo apresentado é o original.
+A página de validação compara o PDF guardado com o SHA-256 registrado: se o arquivo foi alterado, mostra o aviso e bloqueia o download.
+Também oferece *Conferir uma cópia em PDF*, que calcula o SHA-256 **no navegador** de quem consulta (o arquivo não é enviado ao servidor).
+
+**Segurança e LGPD.**
+- Consultas com prepared statements, saída escapada e CSRF nas ações do painel.
+- Limite de consultas por IP (anti-enumeração, `VALIDACAO_LIMITE_IP`). Código inexistente, inválido ou de cadastro inativo recebem a mesma resposta.
+- A página não exibe CPF, e-mail, IDs internos nem caminhos de arquivos, e não é indexada por buscadores.
+- O histórico de consultas guarda só o código, a data/hora, o resultado e a origem (QR Code ou digitado), **sem IP**.
+  Ele é apagado após `VALIDACAO_RETENCAO_DIAS` pelo `bin/limpeza.php`.
+
+**Arquivos do módulo:**
+- `includes/qrcode.php`: gerador de QR Code em PHP puro, sem serviço externo.
+- `includes/validacao.php`: regras de validação.
+- `public/validar.php`: página pública.
+- `public/admin/validacao.php`: painel.
+- `public/assets/js/validacao.js`: script da validação.
+- `bin/validacao-codigos.php`: geração dos códigos pela linha de comando.
+- `database/atualizacao-validacao.sql` e `database/reverter-validacao.sql`: migração e reversão.
 
 ## 6. Segurança implementada
 

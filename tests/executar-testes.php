@@ -894,61 +894,59 @@ unlink($big);
 limpar_limites();
 
 /* ================================================================== */
-/* EMISSÃO AUTOMÁTICA: modelo do Word -> PDF -> pasta curso/turma -> e-mail */
+/* EMISSÃO AUTOMÁTICA: modelo visual -> PDF -> pasta curso/turma -> e-mail */
 /* ================================================================== */
-cenario('Unitário — modelo do Word (campos de mala direta)');
-$modeloSesi = $RAIZ . '/modelos_exemplo/Modelo_Certificado_SESI_2026.docx';
-$camposSesi = modelo_detectar_campos($modeloSesi);
-verificar(count($camposSesi) === 13 && in_array('CARGA_HORÁRIA', $camposSesi, true) && in_array('RESPONSÁVEL_TÉCNICO', $camposSesi, true),
-    'Detecta os 13 campos «…» do modelo SESI (inclusive com acento)', implode(',', $camposSesi));
+cenario('Unitário — campos do modelo e dados do aluno');
+$camposSesi = layout_campos(json_decode((string) file_get_contents($RAIZ . '/modelos_exemplo/sesi-sst-2026/layout.json'), true));
+verificar(in_array('CARGA_HORÁRIA', $camposSesi, true) && in_array('RESPONSÁVEL_TÉCNICO', $camposSesi, true) && in_array('CONTEUDO_PROGRAMATICO', $camposSesi, true),
+    'Lê os campos {…} do modelo SESI (inclusive com acento)', implode(',', $camposSesi));
 $sug = modelo_mapeamento_sugerido($camposSesi);
 verificar($sug['nome']['valor'] === 'nome' && $sug['treinamento']['valor'] === 'curso' && $sug['carga_horaria']['valor'] === 'carga_horaria_texto'
     && $sug['polo'] === ['tipo' => 'dado', 'valor' => 'polo'] && $sug['local'] === ['tipo' => 'dado', 'valor' => 'local'] && $sug['crea']['tipo'] === 'extra',
     'Campos conhecidos (inclusive POLO e LOCAL) ligados automaticamente; os demais vêm da planilha');
-verificar(campo_formatar('joão da silva', '\* Upper') === 'JOÃO DA SILVA' && campo_formatar('ANA', '\* Lower') === 'ana', 'Respeita o formato \\* Upper / \\* Lower do Word');
 $dd = emissao_dados(['nome' => 'Ana', 'cpf' => '52998224725', 'curso' => 'C', 'carga_horaria' => '24', 'data_inicio' => '2026-11-10', 'data_conclusao' => '2026-11-25', 'data_emissao' => '2026-11-25']);
 verificar($dd['dia_periodo'] === 'período de' && $dd['periodo'] === '10/11/2026 a 25/11/2026' && $dd['carga_horaria_texto'] === '24 horas'
     && $dd['data_emissao_extenso'] === '25 de novembro de 2026', 'Período, carga horária e data por extenso');
 $dd1 = emissao_dados(['nome' => 'Ana', 'curso' => 'C', 'carga_horaria' => '1', 'data_inicio' => '2026-11-25', 'data_conclusao' => '2026-11-25', 'data_emissao' => null]);
 verificar($dd1['dia_periodo'] === 'dia' && $dd1['periodo'] === '25/11/2026' && $dd1['carga_horaria_texto'] === '1 hora', 'Curso de um dia: “no dia 25/11/2026”');
-// Marcador {{campo}} quebrado pelo Word em vários trechos + campo no cabeçalho
-$mini = $TMP . '/mini.docx';
-$z = new ZipArchive();
-$z->open($mini, ZipArchive::CREATE);
-$z->addFromString('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
-$z->addFromString('word/document.xml', '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="' . W_NS . '"><w:body><w:p>'
-    . '<w:r><w:t>Aluno: {{</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>nome</w:t></w:r><w:r><w:t>}} &amp; turma {{turma}}</w:t></w:r></w:p>'
-    . '<w:p><w:fldSimple w:instr=" MERGEFIELD EMPRESA \* Upper "><w:r><w:t>«EMPRESA»</w:t></w:r></w:fldSimple></w:p></w:body></w:document>');
-$z->addFromString('word/header1.xml', '<?xml version="1.0" encoding="UTF-8"?><w:hdr xmlns:w="' . W_NS . '"><w:p><w:r><w:t>{{ POLO }}</w:t></w:r></w:p></w:hdr>');
-$z->close();
-verificar(modelo_detectar_campos($mini) === ['EMPRESA', 'nome', 'turma', 'POLO'], 'Detecta {{campos}} divididos, campos simples e campos no cabeçalho', implode(',', modelo_detectar_campos($mini)));
-docx_preencher($mini, $TMP . '/mini-out.docx', static fn ($c) => ['nome' => 'Ana <Lima>', 'turma' => 'T1', 'EMPRESA' => 'acme ltda', 'POLO' => 'Feira'][trim($c)] ?? '');
-$z->open($TMP . '/mini-out.docx');
-$docTxt = trim(strip_tags((string) $z->getFromName('word/document.xml')));
-$hdrTxt = trim(strip_tags((string) $z->getFromName('word/header1.xml')));
-$z->close();
-verificar(str_contains($docTxt, 'Aluno: Ana &lt;Lima&gt; &amp; turma T1') && str_contains($docTxt, 'ACME LTDA') && $hdrTxt === 'Feira',
-    'Preenche os campos com escape correto (sem quebrar o XML) e aplica \\* Upper', $docTxt . ' | ' . $hdrTxt);
+verificar(!function_exists('libreoffice_caminho') && !function_exists('docx_preencher') && !function_exists('converter_pdf'), 'Formato Word (.docx) e LibreOffice retirados do sistema');
 
 cenario('Emissão — acesso restrito');
 foreach (['emissao.php', 'modelos.php', 'tarefa.php?id=1'] as $pg) {
     verificar((new Cliente($base, $TMP))->get('/admin/' . $pg)['status'] === 303, "admin/{$pg} sem login é bloqueado");
 }
 
-cenario('Emissão — cadastro do modelo do Word');
-file_put_contents($TMP . '/nao-docx.docx', 'isto não é um docx');
-$r = $adm->req('POST', '/admin/modelos.php', ['_csrf' => $tokAdm, 'acao' => 'enviar', 'nome' => 'X', 'modelo' => new CURLFile($TMP . '/nao-docx.docx', 'application/octet-stream', 'x.docx')]);
-verificar($r['status'] === 200 && str_contains($r['body'], 'não é um documento do Word'), 'Arquivo que não é .docx é recusado');
-$r = $adm->req('POST', '/admin/modelos.php', ['_csrf' => $tokAdm, 'acao' => 'enviar', 'nome' => 'X', 'modelo' => new CURLFile($TMP . '/foto.jpg', 'image/jpeg', 'x.jpg')]);
-verificar(str_contains($r['body'], 'formato Word (.docx)'), 'Extensão diferente de .docx é recusada');
-$r = $adm->req('POST', '/admin/modelos.php', ['_csrf' => $tokAdm, 'acao' => 'enviar', 'nome' => 'Certificado SESI SST 2026', 'cursos' => '',
-    'modelo' => new CURLFile($modeloSesi, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Modelo_Cerficado_-_Mala_Direta_2026.docx')]);
-$mod = db()->query('SELECT * FROM modelos_certificado ORDER BY id DESC LIMIT 1')->fetch();
-verificar($r['status'] === 303 && $mod && (int) $mod['padrao'] === 1 && is_file($TMP . '/modelos/' . $mod['arquivo']) && preg_match('/^[a-f0-9]{32}\.docx$/', $mod['arquivo']),
-    'Modelo gravado na pasta privada com nome aleatório e marcado como padrão (primeiro modelo)');
+cenario('Emissão — modelo do certificado e modelos base');
+$r = $adm->get('/admin/modelos.php');
+verificar(str_contains($r['body'], 'Instalar modelo SESI') && str_contains($r['body'], 'Modelo template base') && !str_contains($r['body'], 'Word (.docx)')
+    && str_contains($r['body'], 'data-aceita-pdf') && str_contains($r['body'], 'pdf-fundo.module.js') && str_contains($r['body'], 'type="module"'),
+    'Tela de modelos: modelo SESI pronto, modelos base para baixar, arte em PDF/JPG/PNG e sem a opção do Word');
+foreach (['arte-pdf' => 'application/pdf', 'exemplo' => 'application/pdf', 'pagina-1' => 'image/jpeg', 'pagina-2' => 'image/jpeg'] as $k => $tipo) {
+    $r = $adm->get('/admin/modelos.php?modelo_base=' . $k);
+    verificar($r['status'] === 200 && ($r['h']['content-type'] ?? '') === $tipo && str_contains($r['h']['content-disposition'] ?? '', 'attachment')
+        && strlen($r['body']) > 20000, "Modelo base para download: {$k}");
+    if ($k === 'exemplo' || $k === 'arte-pdf') {
+        file_put_contents($TMP . "/base-{$k}.pdf", $r['body']);
+    }
+}
+$infoArte = (string) shell_exec('pdfinfo ' . escapeshellarg($TMP . '/base-arte-pdf.pdf') . ' 2>&1');
+$txtArte = preg_replace('/[\s\f]+/', '', (string) shell_exec('pdftotext ' . escapeshellarg($TMP . '/base-arte-pdf.pdf') . ' - 2>&1'));
+$txtEx = preg_replace('/\s+/', ' ', (string) shell_exec('pdftotext ' . escapeshellarg($TMP . '/base-exemplo.pdf') . ' - 2>&1'));
+verificar(preg_match('/Pages:\s+2\b/', $infoArte) && str_contains($infoArte, '841.89 x 595.') && $txtArte === '', 'Arte base: PDF de 2 páginas A4 paisagem, sem textos', $infoArte . $txtArte);
+verificar(str_contains($txtEx, 'Paulo Cézar Santos Silva Júnior') && str_contains($txtEx, 'CONTEÚDO PROGRAMÁTICO'), 'Exemplo preenchido mostra os campos nas duas páginas', mb_substr($txtEx, 0, 300));
+verificar($adm->get('/admin/modelos.php?modelo_base=../../.env')['status'] === 404 && (new Cliente($base, $TMP))->get('/admin/modelos.php?modelo_base=arte-pdf')['status'] === 303,
+    'Modelos base: nome desconhecido recusado e download só para a equipe');
+$r = $adm->req('POST', '/admin/modelos.php', ['_csrf' => $tokAdm, 'acao' => 'enviar', 'nome' => 'X', 'modelo' => new CURLFile($TMP . '/foto.jpg', 'image/jpeg', 'x.docx')]);
+verificar($r['status'] === 200 && !db()->query("SELECT COUNT(*) FROM modelos_certificado WHERE tipo = 'docx'")->fetchColumn(), 'Envio de modelo do Word não existe mais');
+$r = $adm->req('POST', '/admin/modelos.php', ['_csrf' => $tokAdm, 'acao' => 'criar_visual', 'nome' => 'PDF sem converter',
+    'fundos[0]' => new CURLFile($TMP . '/base-arte-pdf.pdf', 'application/pdf', 'arte.pdf')]);
+verificar($r['status'] === 200 && str_contains($r['body'], 'converter o PDF no navegador'), 'PDF enviado sem a conversão do navegador: aviso claro');
+$r = $adm->req('POST', '/admin/modelos.php', ['_csrf' => $tokAdm, 'acao' => 'instalar_sesi']);
+$mod = db()->query("SELECT * FROM modelos_certificado ORDER BY id DESC LIMIT 1")->fetch();
+verificar($r['status'] === 303 && $mod && $mod['tipo'] === 'visual' && (int) $mod['padrao'] === 1, 'Modelo SESI instalado e marcado como padrão (primeiro modelo)');
 $r = $adm->get('/admin/modelos.php?id=' . $mod['id']);
-verificar(str_contains($r['body'], '«RESPONSÁVEL_TÉCNICO»') && str_contains($r['body'], 'De onde vem cada campo'), 'Tela mostra os campos para mapear');
-$mapaPost = ['_csrf' => $tokAdm, 'acao' => 'salvar', 'nome' => 'Certificado SESI SST 2026', 'cursos' => '', 'padrao' => '1'];
+verificar(str_contains($r['body'], '{RESPONSÁVEL_TÉCNICO}') && str_contains($r['body'], 'De onde vem cada campo'), 'Tela mostra os campos para mapear');
+$mapaPost = ['_csrf' => $tokAdm, 'acao' => 'salvar', 'nome' => 'Certificado SESI SST 2026', 'cursos' => '', 'padrao' => '1', 'layout' => (string) $mod['layout']];
 foreach ($camposSesi as $c) {
     $k = chave_campo($c);
     $mapaPost["tipo[{$k}]"] = $sug[$k]['tipo'];
@@ -965,13 +963,8 @@ $adm->req('POST', '/admin/modelos.php?id=' . $mod['id'], $mapaPost);
 $mapaSalvo = json_decode((string) db()->query('SELECT mapeamento FROM modelos_certificado WHERE id = ' . (int) $mod['id'])->fetchColumn(), true);
 verificar($mapaSalvo['local'] === ['tipo' => 'fixo', 'valor' => 'Salvador'] && $mapaSalvo['crea'] === ['tipo' => 'fixo', 'valor' => '']
     && $mapaSalvo['polo'] === ['tipo' => 'dado', 'valor' => 'polo'], 'Mapeamento salvo (texto fixo, dado do aluno, em branco)');
-$temLibre = libreoffice_caminho() !== null;
-if ($temLibre) {
-    $r = $adm->get('/admin/modelos.php?id=' . $mod['id'] . '&previa=1');
-    verificar($r['status'] === 200 && str_starts_with($r['body'], '%PDF-'), 'Prévia em PDF do modelo com dados de exemplo');
-} else {
-    echo "  (LibreOffice não instalado: testes de conversão em PDF ignorados)\n";
-}
+$r = $adm->get('/admin/modelos.php?id=' . $mod['id'] . '&previa=1');
+verificar($r['status'] === 200 && str_starts_with($r['body'], '%PDF-'), 'Prévia em PDF do modelo com dados de exemplo');
 
 cenario('Emissão — planilha com turma e colunas extras do certificado');
 $csvE = "nome;cpf;email;curso;turma;carga_horaria;data_inicio;data_conclusao;empresa;POLO;telefone\n"
@@ -987,7 +980,7 @@ $r = $adm->get('/admin/editar.php?id=' . $gab['id']);
 verificar(str_contains($r['body'], 'id="polo" name="polo" value="Feira de Santana"') && str_contains($r['body'], 'Gerar PDF') && str_contains($r['body'], 'Enviar por e-mail'),
     'Edição do aluno mostra os dados extras e os botões Gerar / Enviar');
 
-if ($temLibre) {
+{
     cenario('Emissão — geração em lote da turma (barra de progresso)');
     $r = $adm->req('POST', '/admin/emissao.php', ['_csrf' => $tokAdm, 'acao' => 'gerar_lote', 'curso' => 'CURSO002', 'turma' => 'T-A', 'escopo' => 'sem_pdf', 'modelo_id' => '']);
     $tarefa = db()->query('SELECT * FROM tarefas ORDER BY id DESC LIMIT 1')->fetch();
@@ -1103,8 +1096,6 @@ $txtT = (string) shell_exec('pdftotext ' . escapeshellarg($TMP . '/unit.pdf') . 
 verificar(str_starts_with($pdfT, '%PDF-1.4') && str_contains($txtT, 'José Ação (teste) \\ fim'), 'PDF válido, com texto pesquisável e caracteres especiais', $txtT);
 
 cenario('Modelo visual — instalar o modelo SESI pronto');
-$r = $adm->get('/admin/modelos.php');
-verificar(str_contains($r['body'], 'Instalar modelo SESI') && str_contains($r['body'], 'Qualquer hospedagem'), 'Tela de modelos oferece o modelo SESI pronto');
 $r = $adm->req('POST', '/admin/modelos.php', ['_csrf' => $tokAdm, 'acao' => 'instalar_sesi']);
 $mv = db()->query("SELECT * FROM modelos_certificado WHERE tipo = 'visual' ORDER BY id DESC LIMIT 1")->fetch();
 $camposV = json_decode((string) $mv['campos'], true);
@@ -1234,6 +1225,29 @@ verificar(str_contains($r['body'], 'Incluir assinatura padrão'), 'Modelo sem as
 $r = $adm->req('POST', '/admin/modelos.php?id=' . $mv['id'], ['_csrf' => $tokAdm, 'acao' => 'responsavel']);
 verificar($r['status'] === 303 && !modelo_sem_assinatura_responsavel(modelo_buscar((int) $mv['id']))
     && !str_contains($adm->get('/admin/modelos.php?id=' . $mv['id'])['body'], 'Incluir assinatura padrão'), 'Assinatura padrão incluída e o aviso some');
+// Caso real: modelo antigo com outra imagem sobre a linha do responsável e o campo ainda sem valor fixo
+$mOld = modelo_buscar((int) $mv['id']);
+$lOld = modelo_layout($mOld);
+$imgOld = array_values(array_filter($lOld['paginas'][0]['elementos'], fn ($e) => ($e['tipo'] ?? '') === 'imagem'))[0];
+foreach ($lOld['paginas'][0]['elementos'] as $i => $e) {
+    if (($e['tipo'] ?? '') === 'imagem') {
+        $lOld['paginas'][0]['elementos'][$i]['rotulo'] = 'Banner';
+    }
+}
+modelo_salvar_layout($mOld, $lOld, []);
+$mapOld = json_decode((string) modelo_buscar((int) $mv['id'])['mapeamento'], true);
+$mapOld[chave_campo('RESPONSÁVEL_TÉCNICO')] = ['tipo' => 'extra', 'valor' => 'RESPONSÁVEL_TÉCNICO'];
+db()->prepare('UPDATE modelos_certificado SET mapeamento = ? WHERE id = ?')->execute([json_encode($mapOld, JSON_UNESCAPED_UNICODE), $mv['id']]);
+$r = $adm->get('/admin/modelos.php?id=' . $mv['id']);
+verificar(str_contains($r['body'], 'Incluir assinatura padrão') && str_contains($r['body'], 'será substituída'), 'Modelo com outra imagem na linha do responsável também oferece a assinatura padrão');
+$adm->req('POST', '/admin/modelos.php?id=' . $mv['id'], ['_csrf' => $tokAdm, 'acao' => 'responsavel']);
+$mNew = modelo_buscar((int) $mv['id']);
+$imgsNew = array_values(array_filter(modelo_layout($mNew)['paginas'][0]['elementos'], fn ($e) => ($e['tipo'] ?? '') === 'imagem' && $e['arquivo'] !== IMAGEM_SELO_VALIDACAO));
+$mapNew = json_decode((string) $mNew['mapeamento'], true);
+verificar(count($imgsNew) === 1 && $imgsNew[0]['rotulo'] === 'Assinatura do responsável técnico' && !is_file($TMP . '/modelos/' . $imgOld['arquivo'])
+    && ($mapNew[chave_campo('RESPONSÁVEL_TÉCNICO')]['valor'] ?? '') === 'Paulo Cézar Santos Silva Júnior',
+    'Imagem antiga trocada pela assinatura padrão e nome do responsável preenchido', json_encode($imgsNew));
+
 
 
 $mar = db()->query("SELECT * FROM certificados WHERE email = 'mario.filho@exemplo.com'")->fetch();
@@ -1247,7 +1261,7 @@ foreach (glob($TMP . '/mail/*larissa.ramos@exemplo.com.eml') ?: [] as $f) {
 }
 verificar(str_contains($bruto, 'filename="Certificado_Larissa_Teixeira_Ramos_SESI.pdf"'), 'Envio por e-mail com o PDF anexado (mesmo servidor sem LibreOffice)');
 $r = $hst->get('/admin/modelos.php');
-verificar(str_contains($r['body'], 'Sem conversor'), 'Modelos do Word aparecem marcados como sem conversor nesse servidor');
+verificar($r['status'] === 200 && !str_contains($r['body'], 'LibreOffice') && !str_contains($r['body'], 'Word (.docx)'), 'Tela de modelos sem nenhuma menção a Word/LibreOffice');
 $r = $hst->req('POST', '/admin/emissao.php', ['_csrf' => $tokH, 'acao' => 'gerar_um', 'id' => $lar['id']]);
 verificar(is_file($arqLar), 'Gerar de novo funciona');
 
@@ -1291,7 +1305,7 @@ $layA['paginas'][0]['elementos'][] = ['tipo' => 'imagem', 'arquivo' => '../../.e
 $adm->req('POST', '/admin/modelos.php?id=' . $mv['id'], ['_csrf' => $tokAdm, 'acao' => 'salvar', 'nome' => $mv['nome'], 'padrao' => '1', 'layout' => json_encode($layA)]);
 $mv = modelo_buscar((int) $mv['id']);
 $layB = json_decode((string) $mv['layout'], true);
-$imgsB = array_values(array_filter($layB['paginas'][0]['elementos'], static fn ($e) => ($e['tipo'] ?? '') === 'imagem'));
+$imgsB = array_values(array_filter($layB['paginas'][0]['elementos'], static fn ($e) => ($e['tipo'] ?? '') === 'imagem' && $e['arquivo'] !== IMAGEM_SELO_VALIDACAO));
 verificar(count($imgsB) === 1 && abs($imgsB[0]['x'] - ($elA['x'] + 10)) < 0.01, 'Posição salva pelo editor; imagem de fora do modelo é ignorada');
 $r = $adm->req('POST', '/admin/emissao.php', ['_csrf' => $tokAdm, 'acao' => 'gerar_um', 'id' => $lar['id']]);
 $arqA = $PASTA . '/' . db()->query('SELECT arquivo_caminho FROM certificados WHERE id = ' . (int) $lar['id'])->fetchColumn();
@@ -1460,6 +1474,294 @@ for ($i = 0; $i < 100; $i++) {
 }
 $seg = microtime(true) - $t0;
 verificar($seg < 20, sprintf('100 certificados em %.1fs (%.0f ms cada)', $seg, $seg * 10));
+
+/* ================================================================== */
+/* VALIDAÇÃO DE AUTENTICIDADE (código + QR Code + consulta pública)   */
+/* ================================================================== */
+function qr_ler_pdf(string $pdf): array
+{
+    $png = tempnam(sys_get_temp_dir(), 'qr');
+    exec('pdftoppm -r 220 -f 1 -l 1 -png -singlefile ' . escapeshellarg($pdf) . ' ' . escapeshellarg($png) . ' 2>/dev/null');
+    $py = 'import sys,zxingcpp; from PIL import Image; print("\n".join(r.text for r in zxingcpp.read_barcodes(Image.open(sys.argv[1]))))';
+    $saida = (string) shell_exec('python3 -c ' . escapeshellarg($py) . ' ' . escapeshellarg($png . '.png') . ' 2>/dev/null');
+    @unlink($png);
+    @unlink($png . '.png');
+    return array_values(array_filter(array_map('trim', explode("\n", $saida))));
+}
+function pdf_texto(string $pdf): string
+{
+    return (string) shell_exec('pdftotext -layout ' . escapeshellarg($pdf) . ' - 2>/dev/null');
+}
+$temZxing = trim((string) shell_exec('python3 -c "import zxingcpp,PIL;print(1)" 2>/dev/null')) === '1' && trim((string) shell_exec('command -v pdftoppm')) !== '';
+$val = new Cliente($base, $TMP);
+
+cenario('Validação — unitário: código único, formato e QR Code');
+$codigos = [];
+for ($i = 0; $i < 2000; $i++) {
+    $codigos[] = gerarCodigoValidacao();
+}
+verificar(count(array_unique($codigos)) === 2000 && preg_match('/^RSC-SESI-' . date('Y') . '-[A-F0-9]{12}$/', $codigos[0]) === 1,
+    'gerarCodigoValidacao(): 2.000 códigos distintos no formato RSC-SESI-ANO-XXXXXXXXXXXX (random_bytes)', $codigos[0]);
+$cpfsBanco = db()->query('SELECT cpf FROM certificados WHERE cpf IS NOT NULL')->fetchAll(PDO::FETCH_COLUMN);
+$comDado = array_filter($codigos, static fn ($c) => str_contains($c, '@') || array_filter($cpfsBanco, static fn ($cpf) => str_contains($c, (string) $cpf)));
+verificar(!$comDado && count($cpfsBanco) > 0, 'O código não contém CPF, e-mail nem dado pessoal (é aleatório)');
+verificar(validacao_normalizar_codigo('  rsc-sesi-2026-a8f92c71b5d3 ') === 'RSC-SESI-2026-A8F92C71B5D3'
+    && validacao_normalizar_codigo("RSC-SESI-2026-A8F92C71B5D3' OR 1=1") === null && validacao_normalizar_codigo('<script>') === null,
+    'Normaliza o código digitado e rejeita formatos inválidos/maliciosos');
+$m = QrCodigo::gerar('https://certificados.sesi.org.br/validar.php?codigo=RSC-SESI-2026-A8F92C71B5D3', 'M');
+verificar(count($m) === 37 || count($m) === 33 || count($m) === 41, 'QR Code gerado localmente em PHP (sem serviço externo)', (string) count($m));
+
+cenario('Validação — emissão individual com código e QR Code');
+$jonas = db()->query("SELECT * FROM certificados WHERE nome = 'Jonas Turma B Lima'")->fetch();
+$r = $adm->req('POST', '/admin/emissao.php', ['_csrf' => $tokAdm, 'acao' => 'gerar_um', 'id' => $jonas['id']]);
+$jonas = db()->query("SELECT * FROM certificados WHERE id = " . (int) $jonas['id'])->fetch();
+$arqJonas = $PASTA . '/' . $jonas['arquivo_caminho'];
+$codJonas = (string) $jonas['codigo_validacao'];
+verificar(preg_match('/^RSC-SESI-\d{4}-[A-F0-9]{12}$/', $codJonas) === 1 && (int) $jonas['validacao_no_pdf'] === 1, 'Teste 1: certificado individual recebe código de validação', $codJonas);
+verificar($jonas['hash_pdf'] === hash_file('sha256', $arqJonas), 'SHA-256 do PDF final registrado no banco');
+$txt = pdf_texto($arqJonas);
+verificar(str_contains($txt, 'Valide a autenticidade deste certificado') && str_contains($txt, $codJonas) && str_contains($txt, '/validar.php'),
+    'Código, texto "Valide a autenticidade…" e endereço impressos no rodapé do PDF');
+verificar(str_contains((string) file_get_contents($arqJonas), '/URI (') && str_contains((string) file_get_contents($arqJonas), 'validar.php?codigo=' . $codJonas), 'Código e QR Code clicáveis no PDF (link)');
+if ($temZxing) {
+    $lidos = qr_ler_pdf($arqJonas);
+    verificar(in_array($base . '/validar.php?codigo=' . $codJonas, $lidos, true), 'Teste 2: o QR Code impresso é lido por um leitor real e abre a URL de validação', implode(' | ', $lidos));
+}
+$r = $adm->req('POST', '/admin/emissao.php', ['_csrf' => $tokAdm, 'acao' => 'gerar_um', 'id' => $jonas['id']]);
+$j2 = db()->query("SELECT codigo_validacao, hash_pdf FROM certificados WHERE id = " . (int) $jonas['id'])->fetch();
+verificar($j2['codigo_validacao'] === $codJonas && $j2['hash_pdf'] === hash_file('sha256', $arqJonas), 'Reemitir mantém o mesmo código (permanente) e atualiza o SHA-256');
+$r = $adm->req('POST', '/admin/emissao.php', ['_csrf' => $tokAdm, 'acao' => 'enviar_um', 'id' => $jonas['id']]);
+$emlOk = false;
+for ($t = 0; $t < 40 && !$emlOk; $t++) {
+    foreach (glob($TMP . '/mail/*jonas.lima@exemplo.com.eml') ?: [] as $eml) {
+        $bruto = (string) file_get_contents($eml);
+        if (preg_match('/Content-Type: application\/pdf.*?\r?\n\r?\n([A-Za-z0-9+\/=\r\n]+?)\r?\n--/s', $bruto, $mm)
+            && hash('sha256', base64_decode(preg_replace('/\s+/', '', $mm[1]))) === hash_file('sha256', $arqJonas)) {
+            $emlOk = true;
+        }
+    }
+    $emlOk || usleep(150000);
+}
+ler_email('jonas.lima@exemplo.com', $TMP . '/mail', 1);
+verificar($emlOk, 'Teste 15: envio por e-mail continua funcionando (anexa o PDF novo, com QR Code)');
+
+cenario('Validação — emissão em lote (25 certificados)');
+$insLote = db()->prepare("INSERT INTO certificados (nome, nome_normalizado, cpf, email, curso, turma, carga_horaria, data_inicio, data_conclusao, data_emissao, empresa, status)
+                          VALUES (?, ?, ?, NULL, 'CURSO002', 'T-VAL', '8', '2026-11-25', '2026-11-25', '2026-11-25', 'EMPRESA EXEMPLO LTDA', 'ativo')");
+$idsLote = [];
+for ($i = 1; $i <= 25; $i++) {
+    $nomeL = 'Participante Lote ' . str_pad((string) $i, 2, '0', STR_PAD_LEFT) . ' Silva';
+    $insLote->execute([$nomeL, texto_normalizar($nomeL), gerar_cpf(800 + $i)]);
+    $idsLote[] = (int) db()->lastInsertId();
+}
+[$hostAnt, $scriptAnt] = [$_SERVER['HTTP_HOST'] ?? null, $_SERVER['SCRIPT_NAME'] ?? null];
+$_SERVER['HTTP_HOST'] = '127.0.0.1:' . $PORTA;
+$_SERVER['SCRIPT_NAME'] = '/admin/emissao.php';   // como no servidor web
+$resLote = gerar_certificados($idsLote);
+[$_SERVER['HTTP_HOST'], $_SERVER['SCRIPT_NAME']] = [$hostAnt, $scriptAnt];
+$okLote = count(array_filter($resLote, static fn ($x) => $x['status'] === 'ok'));
+$lote = db()->query('SELECT id, codigo_validacao, hash_pdf, arquivo_caminho FROM certificados WHERE id IN (' . implode(',', $idsLote) . ')')->fetchAll();
+$codsLote = array_column($lote, 'codigo_validacao');
+verificar($okLote === 25 && count(array_unique(array_filter($codsLote))) === 25, 'Teste 3: lote de 25 — 25 PDFs com 25 códigos diferentes', "ok={$okLote}");
+$hashOk = 0;
+foreach ($lote as $l) {
+    $hashOk += (int) ($l['hash_pdf'] === hash_file('sha256', $PASTA . '/' . $l['arquivo_caminho']));
+}
+verificar($hashOk === 25, 'Teste 3: cada PDF do lote com o próprio SHA-256 registrado');
+verificar(count(array_unique($codsLote)) === (int) db()->query("SELECT COUNT(DISTINCT codigo_validacao) FROM certificados WHERE id IN (" . implode(',', $idsLote) . ")")->fetchColumn(),
+    'Índice UNIQUE impede código repetido no banco');
+try {
+    db()->prepare('UPDATE certificados SET codigo_validacao = ? WHERE id = ?')->execute([$codsLote[0], $idsLote[1]]);
+    verificar(false, 'Banco recusa código duplicado');
+} catch (PDOException $e) {
+    verificar($e->getCode() === '23000', 'Banco recusa código duplicado (UNIQUE)');
+}
+if ($temZxing) {
+    $l5 = $lote[4];
+    verificar(in_array($base . '/validar.php?codigo=' . $l5['codigo_validacao'], qr_ler_pdf($PASTA . '/' . $l5['arquivo_caminho']), true), 'QR Code de um certificado do lote aponta para o próprio código', implode(' | ', qr_ler_pdf($PASTA . '/' . $l5['arquivo_caminho'])) . ' / ' . $l5['codigo_validacao']);
+}
+
+cenario('Validação — página pública');
+limpar_limites();
+$r = $val->get('/validar.php');
+verificar($r['status'] === 200 && str_contains($r['body'], 'VALIDAÇÃO DE CERTIFICADOS') && str_contains($r['body'], 'VERIFICAR CERTIFICADO')
+    && str_contains($r['body'], 'Digite o código de validação') && str_contains($r['body'], 'noindex'), 'Página validar.php com título, campo e botão (não indexada)');
+$r = $val->get('/validar.php?codigo=' . $codJonas);
+verificar($r['status'] === 200 && str_contains($r['body'], 'CERTIFICADO VÁLIDO') && str_contains($r['body'], 'Jonas Turma B Lima')
+    && str_contains($r['body'], 'A autenticidade deste certificado foi confirmada em nossa base de dados.') && str_contains($r['body'], $codJonas)
+    && str_contains($r['body'], '8 horas') && str_contains($r['body'], 'Data da consulta'), 'Teste 4: código válido mostra selo verde, nome, curso, carga horária, emissão e código');
+verificar(!str_contains($r['body'], cpf_formatar($jonas['cpf'])) && !str_contains($r['body'], $jonas['cpf']) && !str_contains($r['body'], 'jonas.lima@')
+    && !preg_match('/name="id"|certificado_id|arquivo_caminho|CURSO002\/T-B/', $r['body']), 'Validação não exibe CPF, e-mail, IDs internos nem caminho do arquivo');
+verificar(str_contains($r['body'], 'Arquivo original íntegro'), 'Integridade: PDF armazenado confere com o SHA-256');
+$r2 = $val->get('/validar.php?codigo=' . strtolower($codJonas) . '&f=1');
+verificar(str_contains($r2['body'], 'CERTIFICADO VÁLIDO'), 'Código digitado em minúsculas também é aceito');
+$orig = db()->query("SELECT origem FROM validacao_consultas WHERE codigo = " . db()->quote($codJonas) . " ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+verificar($orig === ['qrcode', 'digitado'], 'Teste 13: consultas registradas com data, resultado e origem (QR Code / digitado)', implode(',', $orig));
+$colsC = db()->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'validacao_consultas'")->fetchAll(PDO::FETCH_COLUMN);
+verificar(!array_intersect(['ip', 'user_agent', 'cpf', 'email'], $colsC), 'Histórico de consultas sem IP nem dados pessoais (LGPD)');
+$r = $val->get('/validar.php?codigo=RSC-SESI-2026-000000000000&f=1');
+verificar(str_contains($r['body'], 'Não encontramos um certificado correspondente ao código informado. Verifique o código e tente novamente.'), 'Teste 5: código inexistente mostra a mensagem de não encontrado');
+$r = $val->get('/validar.php?codigo=' . rawurlencode('"><script>alert(1)</script>') . '&f=1');
+verificar(!str_contains($r['body'], '<script>alert(1)') && str_contains($r['body'], 'Não encontramos'), 'Entrada maliciosa é escapada (XSS) e tratada como não encontrada');
+$r = $val->get('/validar.php?codigo=' . rawurlencode("RSC-SESI-2026-A' OR '1'='1") . '&f=1');
+verificar($r['status'] === 200 && str_contains($r['body'], 'Não encontramos'), 'Tentativa de SQL injection não tem efeito (prepared statements)');
+$r = $val->get('/validar.php?codigo=' . $codJonas . '&arquivo=baixar');
+verificar($r['status'] === 200 && str_starts_with($r['body'], '%PDF-') && hash('sha256', $r['body']) === $jonas['hash_pdf'] || hash('sha256', $r['body']) === $j2['hash_pdf'],
+    'Teste 7: download do PDF original pela validação (mesmo SHA-256)');
+verificar(str_contains($r['h']['content-disposition'] ?? '', 'attachment') && ($r['h']['cache-control'] ?? '') !== '', 'Download com cabeçalhos seguros (attachment, sem cache)');
+$r = $val->get('/validar.php?codigo=RSC-SESI-2026-000000000000&arquivo=baixar');
+verificar($r['status'] === 404, 'Download com código inexistente é recusado');
+$r = $val->get('/validar.php?codigo=' . $codJonas . '&arquivo=../../.env');
+verificar(!str_starts_with($r['body'], 'APP_') && !str_contains($r['body'], 'DB_PASS'), 'Parâmetro de arquivo não permite ler outros arquivos');
+
+cenario('Validação — PDF alterado (integridade)');
+$bkp = (string) file_get_contents($arqJonas);
+file_put_contents($arqJonas, $bkp . "\n% alterado");
+$r = $val->get('/validar.php?codigo=' . $codJonas . '&f=1');
+verificar(str_contains($r['body'], 'CERTIFICADO VÁLIDO') && str_contains($r['body'], 'Não foi possível confirmar a integridade') && !str_contains($r['body'], 'arquivo=baixar'),
+    'Teste 12: PDF armazenado alterado é detectado (SHA-256 diverge) e o download é ocultado');
+$r = $val->get('/validar.php?codigo=' . $codJonas . '&arquivo=baixar');
+verificar($r['status'] === 409, 'Download do PDF alterado é bloqueado');
+file_put_contents($arqJonas, $bkp);
+$r = $val->get('/validar.php?codigo=' . $codJonas . '&f=1');
+verificar(str_contains($r['body'], 'Arquivo original íntegro') && str_contains($r['body'], 'data-hash="' . hash('sha256', $bkp) . '"'),
+    'Arquivo restaurado volta a conferir; página oferece conferência local de uma cópia (SHA-256 no navegador)');
+
+cenario('Validação — painel administrativo');
+$r = $anon->get('/admin/validacao.php');
+verificar($r['status'] === 303, 'Teste 9: painel de validação exige login de administrador');
+$r = $anon->req('POST', '/admin/validacao.php', ['acao' => 'cancelar', 'id' => $jonas['id'], 'motivo' => 'xxxxxx', 'senha' => 'SenhaForte#2026']);
+verificar($r['status'] === 303 || $r['status'] === 419, 'Cancelar sem sessão é recusado');
+$r = $adm->get('/admin/validacao.php?q=Jonas');
+verificar($r['status'] === 200 && str_contains($r['body'], 'Validação de certificados') && str_contains($r['body'], $codJonas), 'Lista de certificados com códigos');
+$r = $adm->get('/admin/validacao.php?q=' . substr($codJonas, -12));
+verificar(str_contains($r['body'], 'Jonas Turma B Lima') && !str_contains($r['body'], 'Participante Lote 01'), 'Busca por código');
+$r = $adm->get('/admin/validacao.php?q=Lote+07');
+verificar(str_contains($r['body'], 'Participante Lote 07 Silva') && !str_contains($r['body'], 'Jonas Turma B Lima'), 'Busca por nome');
+$r = $adm->get('/admin/validacao.php?curso=CURSO002&turma=T-VAL');
+verificar(substr_count($r['body'], 'Participante Lote') === 25 || str_contains($r['body'], '25 certificado(s)'), 'Filtro por curso e turma');
+$r = $adm->get('/admin/validacao.php?de=2026-11-25&ate=2026-11-25&situacao=valido');
+verificar($r['status'] === 200 && str_contains($r['body'], 'Participante Lote'), 'Filtro por período de emissão e situação');
+$r = $adm->get('/admin/validacao.php?id=' . $jonas['id']);
+verificar(str_contains($r['body'], '<svg') && str_contains($r['body'], 'Copiar endereço') && str_contains($r['body'], '/validar.php?codigo=' . $codJonas)
+    && str_contains($r['body'], 'Histórico do documento') && str_contains($r['body'], 'Consultas públicas deste certificado'), 'Detalhes: QR Code, copiar URL, histórico e consultas');
+$r = $adm->get('/admin/validacao.php?id=' . $jonas['id'] . '&qr=svg');
+verificar($r['status'] === 200 && str_contains($r['h']['content-type'] ?? '', 'image/svg+xml') && str_contains($r['body'], '<path'), 'Baixar QR Code (SVG)');
+$tokVal = $adm->csrfDaPagina($adm->get('/admin/validacao.php?id=' . $jonas['id'])['body']);
+
+cenario('Validação — cancelamento');
+$r = $adm->req('POST', '/admin/validacao.php', ['_csrf' => 'invalido', 'acao' => 'cancelar', 'id' => $jonas['id'], 'motivo' => 'Dados incorretos', 'senha' => 'SenhaForte#2026']);
+verificar($r['status'] === 419, 'Teste 10: cancelar com token CSRF inválido é recusado');
+$r = $adm->req('POST', '/admin/validacao.php', ['_csrf' => $tokVal, 'acao' => 'cancelar', 'id' => $jonas['id'], 'motivo' => 'Dados incorretos', 'senha' => 'errada']);
+verificar(str_contains($r['body'], 'Senha incorreta') && db()->query('SELECT status_validacao FROM certificados WHERE id = ' . (int) $jonas['id'])->fetchColumn() === 'valido', 'Cancelar exige a senha do administrador');
+$r = $adm->req('POST', '/admin/validacao.php', ['_csrf' => $tokVal, 'acao' => 'cancelar', 'id' => $jonas['id'], 'motivo' => 'x', 'senha' => 'SenhaForte#2026']);
+verificar(db()->query('SELECT status_validacao FROM certificados WHERE id = ' . (int) $jonas['id'])->fetchColumn() === 'valido', 'Cancelar exige motivo');
+$r = $adm->req('POST', '/admin/validacao.php', ['_csrf' => $tokVal, 'acao' => 'cancelar', 'id' => $jonas['id'], 'motivo' => 'Emitido com dados incorretos', 'senha' => 'SenhaForte#2026']);
+$jc = db()->query('SELECT * FROM certificados WHERE id = ' . (int) $jonas['id'])->fetch();
+verificar($r['status'] === 303 && $jc && $jc['status_validacao'] === 'cancelado' && $jc['cancelado_em'] && (int) $jc['cancelado_por'] > 0
+    && $jc['cancelamento_motivo'] === 'Emitido com dados incorretos' && $jc['codigo_validacao'] === $codJonas && is_file($arqJonas),
+    'Teste 6/9: cancelado com administrador, data e motivo — registro e PDF preservados (nada excluído)');
+verificar((int) db()->query("SELECT COUNT(*) FROM validacao_eventos WHERE certificado_id = {$jonas['id']} AND acao = 'cancelado'")->fetchColumn() === 1
+    && (int) db()->query("SELECT COUNT(*) FROM auditoria_admin WHERE acao = 'certificado_cancelado'")->fetchColumn() >= 1, 'Teste 14: cancelamento registrado no histórico e na auditoria');
+$r = $val->get('/validar.php?codigo=' . $codJonas . '&f=1');
+verificar(str_contains($r['body'], 'CERTIFICADO CANCELADO') && str_contains($r['body'], 'não possui validade') && !str_contains($r['body'], 'arquivo=baixar')
+    && !str_contains($r['body'], 'Jonas Turma B Lima'), 'Teste 6: consulta pública mostra selo vermelho, sem download e sem dados do participante');
+$r = $val->get('/validar.php?codigo=' . $codJonas . '&arquivo=baixar');
+verificar($r['status'] === 404, 'Download de certificado cancelado é bloqueado');
+$r = $adm->req('POST', '/admin/emissao.php', ['_csrf' => $tokAdm, 'acao' => 'gerar_um', 'id' => $jonas['id']]);
+verificar(hash_file('sha256', $arqJonas) === $jc['hash_pdf'], 'Certificado cancelado não é reemitido');
+try {
+    enviar_certificado_email(db()->query("SELECT c.*, COALESCE(cu.nome, c.curso) AS curso_nome FROM certificados c LEFT JOIN cursos cu ON cu.codigo = c.curso WHERE c.id = " . (int) $jonas["id"])->fetch());
+    $bloq = false;
+} catch (Throwable $e) {
+    $bloq = str_contains($e->getMessage(), 'cancelado');
+}
+verificar($bloq, 'Certificado cancelado não é enviado por e-mail');
+$r = $adm->req('POST', '/admin/validacao.php', ['_csrf' => $tokVal, 'acao' => 'reativar', 'id' => $jonas['id'], 'motivo' => 'Cancelado por engano', 'senha' => 'SenhaForte#2026']);
+verificar(db()->query('SELECT status_validacao FROM certificados WHERE id = ' . (int) $jonas['id'])->fetchColumn() === 'valido'
+    && str_contains($val->get('/validar.php?codigo=' . $codJonas . '&f=1')['body'], 'CERTIFICADO VÁLIDO'), 'Reativar (com motivo e senha) devolve a validade');
+db()->exec("UPDATE certificados SET status = 'inativo' WHERE id = {$idsLote[0]}");
+$r = $val->get('/validar.php?codigo=' . $codsLote[array_search($idsLote[0], array_column($lote, 'id'), true)] . '&f=1');
+verificar(str_contains($r['body'], 'Não encontramos'), 'Certificado inativo no portal aparece como não encontrado');
+db()->exec("UPDATE certificados SET status = 'ativo' WHERE id = {$idsLote[0]}");
+
+cenario('Validação — certificados anteriores (sem modificar PDFs)');
+$antes = [];
+foreach (db()->query('SELECT id, arquivo_caminho FROM certificados WHERE codigo_validacao IS NULL AND arquivo_caminho IS NOT NULL')->fetchAll() as $l) {
+    $antes[$l['id']] = hash_file('sha256', $PASTA . '/' . $l['arquivo_caminho']);
+}
+$semCod = (int) db()->query('SELECT COUNT(*) FROM certificados WHERE codigo_validacao IS NULL')->fetchColumn();
+$r = $adm->get('/admin/validacao.php');
+verificar($semCod > 0 && str_contains($r['body'], 'ainda sem código de validação'), 'Painel avisa quantos certificados anteriores estão sem código', (string) $semCod);
+$r = $adm->req('POST', '/admin/validacao.php', ['_csrf' => $tokVal, 'acao' => 'migrar']);
+$depois = db()->query('SELECT id, arquivo_caminho, hash_pdf, validacao_no_pdf FROM certificados WHERE id IN (' . implode(',', array_keys($antes) ?: [0]) . ')')->fetchAll();
+$intactos = 0;
+foreach ($depois as $l) {
+    $ehPdf = str_starts_with((string) file_get_contents($PASTA . '/' . $l['arquivo_caminho'], false, null, 0, 5), '%PDF-');
+    // PDF válido: hash registrado; arquivo que não é PDF (ex.: HTML renomeado): nada é registrado
+    $intactos += (int) (hash_file('sha256', $PASTA . '/' . $l['arquivo_caminho']) === $antes[$l['id']] && (int) $l['validacao_no_pdf'] === 0
+        && ($ehPdf ? $l['hash_pdf'] === $antes[$l['id']] : $l['hash_pdf'] === null));
+}
+verificar((int) db()->query('SELECT COUNT(*) FROM certificados WHERE codigo_validacao IS NULL')->fetchColumn() === 0, 'Teste 16: códigos gerados para todos os certificados anteriores');
+verificar(count($antes) > 0 && $intactos === count($antes), 'Teste 16: PDFs antigos preservados byte a byte (só o SHA-256 é registrado)', "{$intactos}/" . count($antes));
+$cg = db()->query('SELECT c.id, c.codigo_validacao FROM certificados c WHERE c.validacao_no_pdf = 0 AND c.arquivo_caminho IS NOT NULL AND c.status = \'ativo\' AND c.curso = \'CURSO002\' LIMIT 1')->fetch();
+if ($cg) {
+    $r = $adm->req('POST', '/admin/validacao.php', ['_csrf' => $tokVal, 'acao' => 'reemitir', 'id' => $cg['id']]);
+    $cg2 = db()->query('SELECT codigo_validacao, validacao_no_pdf FROM certificados WHERE id = ' . (int) $cg['id'])->fetch();
+    verificar($cg2['codigo_validacao'] === $cg['codigo_validacao'] && (int) $cg2['validacao_no_pdf'] === 1, 'Reemitir antigo com QR Code (autorizado pelo admin) mantém o código');
+}
+$r = $val->get('/validar.php?codigo=' . db()->query('SELECT codigo_validacao FROM certificados WHERE validacao_no_pdf = 0 AND arquivo_caminho IS NOT NULL AND status = \'ativo\' LIMIT 1')->fetchColumn() . '&f=1');
+verificar(str_contains($r['body'], 'CERTIFICADO VÁLIDO'), 'Certificado antigo (sem QR no PDF) é validado pelo código');
+
+cenario('Validação — relatório, configuração e limite de consultas');
+$r = $adm->get('/admin/validacao.php?ver=consultas');
+verificar(str_contains($r['body'], 'Consultas e relatório') && str_contains($r['body'], $codJonas) && str_contains($r['body'], 'Não encontrado'), 'Relatório de consultas (data, código, resultado, origem)');
+$r = $adm->req('POST', '/admin/validacao.php', ['_csrf' => $tokVal, 'acao' => 'config', 'url' => 'javascript:alert(1)', 'prefixo' => 'RSC-SESI', 'instituicao' => 'SESI', 'ativa' => '1', 'qrcode' => '1']);
+verificar(str_contains($r['body'], 'Informe o endereço completo'), 'Configuração recusa URL inválida');
+$r = $adm->req('POST', '/admin/validacao.php', ['_csrf' => $tokVal, 'acao' => 'config', 'url' => 'https://certificados.exemplo.org.br/validar.php', 'prefixo' => 'RSC-SESI',
+    'instituicao' => 'SESI — Serviço Social da Indústria', 'texto' => '', 'ativa' => '1', 'qrcode' => '1']);
+verificar($r['status'] === 303 && db()->query("SELECT valor FROM configuracoes WHERE chave = 'validacao.download_publico'")->fetchColumn() === '0', 'Configuração centralizada salva (URL, prefixo, download público)');
+$r = $val->get('/validar.php?codigo=' . $codJonas . '&f=1');
+verificar(str_contains($r['body'], 'CERTIFICADO VÁLIDO') && !str_contains($r['body'], 'arquivo=baixar'), 'Download público desligado: botão some');
+verificar($val->get('/validar.php?codigo=' . $codJonas . '&arquivo=baixar')['status'] === 404, 'Download público desligado: rota bloqueada');
+$r = $adm->get('/admin/validacao.php?id=' . $jonas['id']);
+verificar(str_contains($r['body'], 'https://certificados.exemplo.org.br/validar.php?codigo=' . $codJonas), 'URL pública configurada é usada no QR Code/endereço');
+$r = $adm->req('POST', '/admin/validacao.php', ['_csrf' => $tokVal, 'acao' => 'config', 'url' => '', 'prefixo' => 'RSC-SESI', 'instituicao' => 'SESI — Serviço Social da Indústria',
+    'ativa' => '1', 'qrcode' => '1', 'download_publico' => '1']);
+limpar_limites();
+$bloqueado = false;
+for ($i = 0; $i < 35; $i++) {
+    $r = $val->get('/validar.php?codigo=RSC-SESI-2026-' . strtoupper(bin2hex(random_bytes(6))) . '&f=1');
+    if (str_contains($r['body'], 'Muitas consultas')) {
+        $bloqueado = $i;
+        break;
+    }
+}
+verificar($bloqueado !== false && $bloqueado >= 25, 'Teste 11: consultas em massa são limitadas por IP (anti-enumeração)', (string) $bloqueado);
+limpar_limites();
+
+cenario('Validação — portal do participante continua igual');
+$r = $anon->get('/');
+verificar($r['status'] === 200 && str_contains($r['body'], 'Portal de Consulta de Certificados') && str_contains($r['body'], 'Validar certificado'), 'Consulta por CPF/e-mail intacta; menu ganha "Validar certificado"');
+
+cenario('Validação — migração incremental e reversível');
+$rev = 'portal_teste_reversao';
+$pdoR = new PDO($dsn . ';charset=utf8mb4', $dbEnv['DB_USER'], $dbEnv['DB_PASS'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$pdoR->exec("DROP DATABASE IF EXISTS {$rev}");
+$pdoR->exec(str_replace('portal_certificados_sesi', $rev, (string) file_get_contents($RAIZ . '/database/schema.sql')));
+$cli = 'mysql ' . ($dbEnv['DB_SOCKET'] !== '' ? '--socket=' . escapeshellarg($dbEnv['DB_SOCKET']) : '-h ' . escapeshellarg($dbEnv['DB_HOST']) . ' -P ' . escapeshellarg($dbEnv['DB_PORT']))
+    . ' -u ' . escapeshellarg($dbEnv['DB_USER']) . ($dbEnv['DB_PASS'] !== '' ? ' -p' . escapeshellarg($dbEnv['DB_PASS']) : '') . ' ' . $rev . ' < ';
+$pdoR->exec("INSERT INTO {$rev}.certificados (nome, nome_normalizado, curso) VALUES ('Dado Existente', 'dado existente', 'C1')");
+exec($cli . escapeshellarg($RAIZ . '/database/reverter-validacao.sql') . ' 2>&1', $o1, $s1);
+$colsR = $pdoR->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '{$rev}' AND TABLE_NAME = 'certificados' AND COLUMN_NAME LIKE '%validacao%'")->fetchColumn();
+verificar($s1 === 0 && (int) $colsR === 0 && (int) $pdoR->query("SELECT COUNT(*) FROM {$rev}.certificados")->fetchColumn() === 1, 'Script de reversão remove só o módulo (dados preservados)', implode(' ', $o1));
+exec($cli . escapeshellarg($RAIZ . '/database/atualizacao-validacao.sql') . ' 2>&1', $o2, $s2);
+exec($cli . escapeshellarg($RAIZ . '/database/atualizacao-validacao.sql') . ' 2>&1', $o3, $s3);
+$colsR = $pdoR->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '{$rev}' AND TABLE_NAME = 'certificados' AND COLUMN_NAME IN ('codigo_validacao','hash_pdf','status_validacao','data_validacao')")->fetchColumn();
+verificar($s2 === 0 && $s3 === 0 && (int) $colsR === 4 && (int) $pdoR->query("SELECT COUNT(*) FROM {$rev}.certificados")->fetchColumn() === 1,
+    'Migração incremental: aplica sobre banco existente, pode rodar 2x, sem apagar dados', implode(' ', array_merge($o2, $o3)));
+$pdoR->exec("DROP DATABASE IF EXISTS {$rev}");
+$pdoR = null;
 
 cenario('Logout administrativo');
 $r = $adm->req('POST', '/admin/logout.php', ['_csrf' => $tokAdm]);

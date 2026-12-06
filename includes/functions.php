@@ -310,5 +310,10 @@ function aplicar_retencao(): array
     $r['logs_removidos'] = $st->rowCount();
     $r['codigos_removidos'] = $pdo->exec('DELETE FROM codigos_verificacao WHERE expira_em < (NOW() - INTERVAL 1 DAY)');
     $r['limites_removidos'] = $pdo->exec('DELETE FROM limites_tentativas WHERE expira_em < NOW()');
+    try {
+        $r['validacoes_removidas'] = validacao_aplicar_retencao();
+    } catch (Throwable $e) {
+        registrar_log('erro', 'Retenção das consultas de validação: ' . $e->getMessage());
+    }
     return $r;
 }

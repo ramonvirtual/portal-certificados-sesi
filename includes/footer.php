@@ -18,7 +18,7 @@ if (!empty($areaAdmin) && !empty($_SESSION['admin'])): ?>
 </div>
 <script src="<?= e(asset('vendor/sweetalert2/sweetalert2.min.js')) ?>" defer></script>
 <?php foreach ($scripts as $s): ?>
-<script src="<?= e(asset('js/' . $s)) ?>" defer></script>
+<script src="<?= e(asset('js/' . $s)) ?>"<?= str_ends_with($s, '.module.js') ? ' type="module"' : ' defer' ?>></script>
 <?php endforeach; ?>
 </body>
 </html>
@@ -47,7 +47,7 @@ if (!empty($areaAdmin) && !empty($_SESSION['admin'])): ?>
     </div>
 </footer>
 <?php foreach ($scripts as $s): ?>
-<script src="<?= e(asset('js/' . $s)) ?>" defer></script>
+<script src="<?= e(asset('js/' . $s)) ?>"<?= str_ends_with($s, '.module.js') ? ' type="module"' : ' defer' ?>></script>
 <?php endforeach; ?>
 </body>
 </html>
